@@ -117,6 +117,8 @@ fun LegacyDashboardScreen(
     var theme by remember { mutableStateOf(LegacyThemePrefs.load(ctx)) }
     var showGallery by remember { mutableStateOf(false) }
     var peak by remember { mutableDoubleStateOf(0.0) }
+    // 功率峰值同理，但只认正向输出：回充不该抬高「满量程」。
+    var peakW by remember { mutableDoubleStateOf(0.0) }
 
     // 进页面第一眼就是表本身：控制条先收着，点一下屏幕才出来
     var controlsVisible by remember { mutableStateOf(false) }
@@ -129,12 +131,15 @@ fun LegacyDashboardScreen(
         shownAt = SystemClock.uptimeMillis()
     }
 
-    // 本次极速：断开连接就清零，避免上一趟的峰值一直挂在表上。
-    LaunchedEffect(telemetry.speedKmh, connected) {
+    // 本次极速与峰值功率：断开连接就清零，避免上一趟的峰值一直挂在表上。
+    LaunchedEffect(telemetry.speedKmh, telemetry.powerWatts, connected) {
         if (!connected) {
             peak = 0.0
-        } else if (telemetry.speedKmh > peak) {
-            peak = telemetry.speedKmh
+            peakW = 0.0
+        } else {
+            if (telemetry.speedKmh > peak) peak = telemetry.speedKmh
+            val w = telemetry.powerWatts.toDouble()
+            if (w > peakW) peakW = w
         }
     }
 
@@ -153,8 +158,8 @@ fun LegacyDashboardScreen(
         if (firstLayout) firstLayout = false else wake()
     }
 
-    val live = remember(telemetry, connected, peak) {
-        telemetry.toTelemetrySnapshot(connected, peak)
+    val live = remember(telemetry, connected, peak, peakW) {
+        telemetry.toTelemetrySnapshot(connected, peak, peakW)
     }
 
     // 窗口态：顶栏是实心的、占着自己那条位置，仪表从它下面开始画。

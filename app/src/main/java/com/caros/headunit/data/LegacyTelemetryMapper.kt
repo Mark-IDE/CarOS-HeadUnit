@@ -18,6 +18,13 @@ import kotlin.math.max
 fun VehicleTelemetry.toTelemetrySnapshot(
     connected: Boolean,
     peakSpeedKmh: Double = 0.0,
+    /**
+     * 本次会话的峰值功率（W），由调用方按会话保持后传进来。
+     *
+     * 不传就退回瞬时值兜底——但那样满量程会跟着当前功率一起漂，
+     * 「功率矩阵」顶部的 76 格永远显示满格，读不出「离上限还有多远」。
+     */
+    sessionPeakWatts: Double = 0.0,
 ): TelemetrySnapshot {
     val hasBattery = connected && batteryPercent in 0..100
     val hasVoltage = connected && batteryVoltage > 1.0
@@ -32,7 +39,11 @@ fun VehicleTelemetry.toTelemetrySnapshot(
         tripDurationSec = runningTimeSec.toDouble(),
         telemetrySource = if (connected) TelemetrySource.VEHICLE_BLE else TelemetrySource.GPS_IMU,
         vehiclePowerWatts = if (hasPower) powerWatts.toDouble() else null,
-        peakPowerWatts = if (hasPower) max(0, powerWatts).toDouble() else 0.0,
+        peakPowerWatts = when {
+            sessionPeakWatts > 0.0 -> sessionPeakWatts
+            hasPower -> max(0, powerWatts).toDouble()
+            else -> 0.0
+        },
         vehicleBatteryPercent = if (hasBattery) batteryPercent else null,
         vehicleBatteryVoltage = if (hasVoltage) batteryVoltage else null,
         batterySourceKind = if (hasBattery) BatterySourceKind.VEHICLE_BLE else BatterySourceKind.NONE,

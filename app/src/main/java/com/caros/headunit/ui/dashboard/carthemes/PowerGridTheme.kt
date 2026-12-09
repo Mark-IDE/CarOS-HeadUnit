@@ -32,7 +32,13 @@ internal object PowerGridTheme {
             val hf = h.toFloat()
             c.drawColor(0xFF06080B.toInt())
 
-            // 超宽条屏收窄到 2:1，避免量程条被拉成一条细线
+            val accent = if (v.regen) ICE else loadColor(v.powerLoad)
+
+            // 底板铺满整块屏：网格和呼吸光先按全宽画，再收窄内容区。
+            // 否则 1280 这类宽屏会在左右各留一条没有网格的黑边，像没适配。
+            background(c, u, wf, hf, v, accent)
+
+            // 超宽条屏把内容收窄到 2:1，避免量程条被拉成一条细线
             val lw = minOf(wf, hf * 2.0f)
             val ox = (wf - lw) / 2f
             c.save()
@@ -40,9 +46,6 @@ internal object PowerGridTheme {
 
             val x0 = 18f * u
             val x1 = lw - 18f * u
-            val accent = if (v.regen) ICE else loadColor(v.powerLoad)
-
-            background(c, u, lw, hf, v, accent)
             topScale(c, u, hf, v, x0, x1)
             hero(c, u, hf, v, x0 + (x1 - x0) * 0.295f, 0.44f * hf, accent, tMs)
             matrix(c, u, hf, v, x0, lw * 0.615f, accent, tMs)
@@ -95,10 +98,15 @@ internal object PowerGridTheme {
 
         val peak = v.peakKw
         val labels = floatArrayOf(0f, 0.25f, 0.5f, 0.75f, 1f)
+        // 还没连车时峰值是 0，满量程四个「0.00」会把刻度读成一排废数；
+        // 只留左端 0 和右端「--」，中间空着，一眼看出「量程待定」
+        val known = peak > 0.01f
         labels.forEachIndexed { i, f ->
+            if (!known && i in 1..3) return@forEachIndexed
             val x = x0 + (x1 - x0) * f
             val txt = when {
                 i == 0 -> "0"
+                !known -> "-- kW"
                 i == labels.size - 1 -> String.format(java.util.Locale.US, "%.2f kW", peak)
                 else -> String.format(java.util.Locale.US, "%.2f", peak * f)
             }
@@ -143,26 +151,34 @@ internal object PowerGridTheme {
 
         Kit.text(c, "实时功率  LIVE POWER", cx, 0.243f * h, 9f * u, MUTED, Paint.Align.CENTER, Kit.medium, 0.26f)
 
-        Kit.text(c, head, start, baseline, size, INK, Paint.Align.LEFT, Kit.black)
-        if (tail.isNotEmpty()) {
-            Kit.text(c, tail, start + wHead, baseline, size, accent, Paint.Align.LEFT, Kit.black)
+        if (v.power == null) {
+            // 未连接：画两根横条，不用字符 `--`（见 Kit.dashPair）
+            Kit.dashPair(c, cx, cy, size, Kit.alpha(INK, 0.30f))
+        } else {
+            Kit.text(c, head, start, baseline, size, INK, Paint.Align.LEFT, Kit.black)
+            if (tail.isNotEmpty()) {
+                Kit.text(c, tail, start + wHead, baseline, size, accent, Paint.Align.LEFT, Kit.black)
+            }
         }
 
         // 单位 + 精确瓦数，居中排一行
+        val unitText = if (v.power == null) "kW" else v.powerUnit
+        val subText = if (v.power == null) "  ·  等待车辆数据" else "  ·  " + v.powerSub
+        val unitTint = if (v.power == null) MUTED else accent
         val unitY = 0.623f * h
         Kit.paint.reset()
         Kit.paint.isAntiAlias = true
         Kit.paint.typeface = Kit.bold
         Kit.paint.textSize = 12.5f * u
         Kit.paint.letterSpacing = 0.16f
-        val wu = Kit.paint.measureText(v.powerUnit)
+        val wu = Kit.paint.measureText(unitText)
         Kit.paint.letterSpacing = 0f
         Kit.paint.typeface = Kit.medium
         Kit.paint.textSize = 10f * u
-        val ws = Kit.paint.measureText("  ·  " + v.powerSub)
+        val ws = Kit.paint.measureText(subText)
         val total = wu + ws
-        Kit.text(c, v.powerUnit, cx - total / 2f, unitY, 12.5f * u, accent, Paint.Align.LEFT, Kit.bold, 0.16f)
-        Kit.text(c, "  ·  " + v.powerSub, cx - total / 2f + wu, unitY, 10f * u, MUTED, Paint.Align.LEFT, Kit.medium, 0.10f)
+        Kit.text(c, unitText, cx - total / 2f, unitY, 12.5f * u, unitTint, Paint.Align.LEFT, Kit.bold, 0.16f)
+        Kit.text(c, subText, cx - total / 2f + wu, unitY, 10f * u, MUTED, Paint.Align.LEFT, Kit.medium, 0.10f)
     }
 
     // ------------------------------------------------------------ LED 矩阵
@@ -224,7 +240,13 @@ internal object PowerGridTheme {
         val rx1 = w - 18f * u
 
         Kit.text(c, "车速  SPEED", rx, 0.172f * h, 9f * u, MUTED, Paint.Align.LEFT, Kit.medium, 0.24f)
-        Kit.text(c, v.speedText, rx1, 0.288f * h, 0.215f * h, INK, Paint.Align.RIGHT, Kit.black)
+        if (v.speed == null) {
+            // 同一个理由：大字号不画 `--`
+            val size = 0.215f * h
+            Kit.dashPair(c, rx1, 0.288f * h - 0.36f * size, size, Kit.alpha(INK, 0.30f), centered = false)
+        } else {
+            Kit.text(c, v.speedText, rx1, 0.288f * h, 0.215f * h, INK, Paint.Align.RIGHT, Kit.black)
+        }
         Kit.text(c, "km/h", rx1, 0.352f * h, 10f * u, MUTED, Paint.Align.RIGHT, Kit.mono, 0.12f)
 
         Kit.hairline(c, rx, rx1, 0.432f * h, 0x1AFFFFFF, 1f * u)

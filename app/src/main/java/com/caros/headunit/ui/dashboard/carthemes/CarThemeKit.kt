@@ -121,6 +121,33 @@ internal object Kit {
         paint.shader = null
     }
 
+    /**
+     * 未连接时的占位：两根圆角横条。
+     *
+     * 不用字符 `--`——大字号下部分字体链会把它画成 notdef 方块，看着像界面坏了；
+     * 各 ROM 的 fallback 又不一致，截图和真机表现可能不同。直接画横条，
+     * 长度厚度完全可控，也比两个减号更像「这里暂时没有数」。
+     *
+     * @param x 居中时为中心线，右对齐时为右端
+     */
+    fun dashPair(
+        c: Canvas,
+        x: Float,
+        cy: Float,
+        size: Float,
+        color: Int,
+        centered: Boolean = true,
+    ) {
+        val w = size * 0.235f
+        val gap = size * 0.13f
+        val thick = (size * 0.062f).coerceAtLeast(2f)
+        val total = w * 2f + gap
+        val left = if (centered) x - total / 2f else x - total
+        val top = cy - thick / 2f
+        rrect(c, left, top, left + w, top + thick, thick / 2f, color)
+        rrect(c, left + w + gap, top, left + total, top + thick, thick / 2f, color)
+    }
+
     /** 横向进度槽：轨道 + 填充 + 高光头。 */
     fun bar(
         c: Canvas,
@@ -254,10 +281,13 @@ internal object Kit {
             val vc = if (item.color != 0) item.color else valueColor
             text(c, item.value, x + 12f * u, valueY, valueSize * u, vc, Paint.Align.LEFT, bold)
             if (item.unit.isNotEmpty()) {
+                // 必须用「值自己的字号」量值宽。之前这里先把 textSize 设成 9sp 再量，
+                // 量出来的是 9sp 下 "21" 的宽度，只有实际的一半，单位就叠在数字上
+                // ——848×480 上「平均车速 21km/h」的 k 被 21 压住，看着像 m/h。
                 paint.reset()
                 paint.isAntiAlias = true
-                paint.typeface = medium
-                paint.textSize = 9f * u
+                paint.typeface = bold
+                paint.textSize = valueSize * u
                 val vw = paint.measureText(item.value)
                 text(c, item.unit, x + 12f * u + vw + 5f * u, valueY, 9f * u, unitColor, Paint.Align.LEFT, medium, 0.08f)
             }

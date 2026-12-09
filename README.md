@@ -9,7 +9,7 @@
 
 面向九号（Segway-Ninebot）电动车仪表屏场景，可运行在车机、平板或普通手机上横屏使用。
 
-`v1.22.0` · `versionCode 32` · Kotlin 2.x · Compose · GPL-3.0
+`v1.22.1` · `versionCode 33` · Kotlin 2.x · Compose · GPL-3.0
 
 [下载](#下载) · [反馈](https://github.com/Mark-IDE/CarOS-HeadUnit/issues) · `2123687442@qq.com`
 
@@ -23,10 +23,13 @@
 
 | 文件 | 大小 | 内容 |
 |---|---|---|
-| **CarOS-v1.22.0.apk** | 18.9 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
-| **CarOS-v1.22.0-full-project.zip** | 30.7 MB | **完整工程**。全部源码 + 104 张界面预览图与动画预览 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
+| **CarOS-v1.22.1.apk** | 18.9 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
+| **CarOS-v1.22.1-full-project.zip** | 31.2 MB | **完整工程**。全部源码 + 预览图与动画预览 + **使用教程** + 6 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
 
 只要代码、不要预览图和 APK 的话，`git clone` 本仓库即可，体积 1.3 MB。
+
+> **第一次用？先看 [`CarOS-使用教程-v1.22.1.md`](CarOS-使用教程-v1.22.1.md)。**
+> 分三部分：怎么装、怎么用、怎么教别人用。第五章专讲我最推荐的 **「功率矩阵」**（经典主题第一套，画廊里第一格）——为什么它画功率而不是画速度，五个区域分别怎么读，回充和未连接时什么样。
 
 ## 启动动画
 
@@ -82,6 +85,7 @@
 | 启动动画（850ms 圆环扫过，S 形缓动，主界面上屏后淡出，可点击跳过，动画期间不弹权限框） | ✅ 可用 |
 | 启动自检（定位 / 蓝牙权限 / 网易云 / 通知使用权，真实查询；并列屏幕 / 系统 / 机型 / 密度） | ✅ 可用 |
 | 多品牌识别（九号 / 小牛 / 极核 / 爱玛 / 雅迪 / 绿源 / 台铃 / 首驱，按广播名匹配，品牌色区分） | ✅ 可用 |
+| 功率矩阵主题（76 格量程 + 巨字实时功率 + 46 格矩阵 + 回充分色） | ✅ 可用 |
 | BLE 投屏指令（`0x23:0x71`）让仪表进入接收态 | ✅ 真机可用 |
 | 视频帧投送到车机（H.264 + RTP/UDP，含 JPEG / KCP 协议层） | ⚠️ 协议栈完整，实机未打通 |
 
@@ -102,7 +106,7 @@ export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk
 
 ./gradlew assembleDebug          # 产物 app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # 100 个单元测试（app）+ 126（core）
+./gradlew testDebugUnitTest      # 104 个单元测试（app）+ 126（core）
 ```
 
 没有 `local.properties` 也能构建，SDK 路径走环境变量即可。
