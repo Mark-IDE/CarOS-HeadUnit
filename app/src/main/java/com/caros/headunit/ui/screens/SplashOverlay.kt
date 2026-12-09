@@ -46,43 +46,71 @@ import kotlinx.coroutines.withTimeoutOrNull
 /**
  * 启动动画的时间轴。
  *
- * **时长是被真机现象倒逼出来的，不是审美选择。**
+ * **时序是被真机现象倒逼出来的，不是审美选择。**
  *
  * 主界面首次组合（建导航、读偏好、初始化列表）要占住主线程几百毫秒。
  * 只要动画还在跑，这几百毫秒就是「圆环扫到一半突然钉住」——1.21.2 的真机表现。
- * 所以动画只剩 300ms，短到能在组合开始前播完；组合期间画面已经静止，
+ * 所以动画必须在组合开始前播完，组合期间画面已经静止，
  * 静止画面没有帧率概念，用户看到的是「启动页停留」，不是卡顿。
+ *
+ * 这个约束由 [MOUNT_DELAY_MS] 保证：MainActivity 只认它，不自己算时长，
+ * 改 [ANIM_MS] 时挂载点自动跟着走，两边不会错位。
+ *
+ * 1.21.4 起动画由 300ms 放宽到 850ms——初版是被卡顿逼短的自保值，
+ * 修好「组合抢占主线程」之后就没必要那么急了。缓动也换成 S 形：
+ * 原来的 easeOutQuint 在长时长下会「前 1/4 冲完、后 3/4 几乎不动」，
+ * 看着像卡住；S 形起步缓、中段顺、收尾轻，慢下来才不显拖。
  *
  * 所有效果压成一条 0..1 的进度：一条进度只让绘制层失效一次。
  */
 object SplashTimeline {
-    /** logo 浮现的全部时长。主界面在这之后才挂载，见 MainActivity。 */
-    const val ANIM_MS = 300
+    /** logo 浮现的全部时长。主界面在这之后才挂载，见 [MOUNT_DELAY_MS]。 */
+    const val ANIM_MS = 850
+
+    /** 主界面开始组合的时刻。必须晚于 [ANIM_MS]，否则圆环会被钉在半路。 */
+    const val MOUNT_DELAY_MS = ANIM_MS + 40
 
     /** 淡出时长。纯透明度，不做缩放。 */
-    const val OUT_MS = 200
+    const val OUT_MS = 300
 
     /** 等主界面上屏的上限，超时就直接交权，不能让用户对着 logo 干等。 */
-    const val MAX_WAIT_MS = 2_500
+    const val MAX_WAIT_MS = 3_000
+
+    /** 轨道淡入结束点。 */
+    private const val RING_END_MS = 260
+
+    /** 进度弧的起止。收尾留 30ms 静止，让弧「停稳」再进入挂载。 */
+    const val SWEEP_FROM_MS = 90
+    const val SWEEP_TO_MS = 820
+
+    /** 字标起止。 */
+    private const val WORD_FROM_MS = 240
+    private const val WORD_TO_MS = 780
 
     private fun seg(t: Float, fromMs: Int, toMs: Int): Float =
         ((t * ANIM_MS - fromMs) / (toMs - fromMs).toFloat()).coerceIn(0f, 1f)
 
-    /** 0 → 110ms：轨道整体淡入。 */
-    fun ring(t: Float): Float = seg(t, 0, 110)
+    /** 0 → 260ms：轨道整体淡入。 */
+    fun ring(t: Float): Float = seg(t, 0, RING_END_MS)
 
     /**
-     * 40 → 300ms：进度弧扫过 300°。
+     * 90 → 820ms：进度弧扫过 300°，easeInOutCubic。
      *
-     * easeOutQuint：起步快、收尾长尾，300ms 也能看出「猛地转过去然后卡住」。
+     * S 形：起步缓缓加速，中段一次扫过去，末段轻收。850ms 的时长下，
+     * 纯 easeOut 会让前四分之一时间就跑完九成角度，剩下的看着像停住了。
      */
     fun sweep(t: Float): Float {
-        val inv = 1f - seg(t, 40, 300)
-        return 1f - inv * inv * inv * inv * inv
+        val x = seg(t, SWEEP_FROM_MS, SWEEP_TO_MS)
+        return if (x < 0.5f) {
+            4f * x * x * x
+        } else {
+            val u = -2f * x + 2f
+            1f - u * u * u / 2f
+        }
     }
 
-    /** 100 → 280ms：字标浮现。 */
-    fun word(t: Float): Float = seg(t, 100, 280)
+    /** 240 → 780ms：字标浮现。 */
+    fun word(t: Float): Float = seg(t, WORD_FROM_MS, WORD_TO_MS)
 }
 
 private val RING_SIZE = 168.dp

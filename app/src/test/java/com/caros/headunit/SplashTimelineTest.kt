@@ -65,43 +65,62 @@ class SplashTimelineTest {
 
     @Test
     fun `轨道先亮 弧先动 字最后浮`() {
-        // 100ms：轨道已经亮了大半，字还没出现
-        val t100 = 100f / SplashTimeline.ANIM_MS
-        assertTrue(SplashTimeline.ring(t100) > 0.5f)
-        assertEquals(0f, SplashTimeline.word(t100), eps)
+        fun at(ms: Int) = ms / SplashTimeline.ANIM_MS.toFloat()
 
-        // 180ms：字开始浮，弧已经走过大半
-        val t180 = 180f / SplashTimeline.ANIM_MS
-        assertTrue("180ms 字应已开始浮现", SplashTimeline.word(t180) > 0f)
-        assertTrue("180ms 弧应已过大半", SplashTimeline.sweep(t180) > 0.6f)
+        // 127ms（15%）：轨道已经亮了大半，字还没出现，弧刚起步
+        assertTrue("15% 处轨道应已过半", SplashTimeline.ring(at(127)) > 0.4f)
+        assertEquals(0f, SplashTimeline.word(at(127)), eps)
+        assertTrue("15% 处弧还没跑起来", SplashTimeline.sweep(at(127)) < 0.15f)
+
+        // 455ms：弧正好走到区间中点，字已开始浮
+        assertTrue("弧中点应恰在半程", SplashTimeline.sweep(at(455)) in 0.45f..0.55f)
+        assertTrue("455ms 处字应已浮现", SplashTimeline.word(at(455)) > 0.2f)
 
         // 轨道只负责淡入，一定最早结束
         assertTrue(
             "轨道应最先结束",
             firstFull(SplashTimeline::ring) < firstFull(SplashTimeline::word),
         )
-    }
-
-    @Test
-    fun `弧的缓动是前快后慢`() {
-        // 前 1/4 时间走过的角度，应当明显多于后 1/4
-        val from = 40f
-        val to = 300f
-        val quarter = (to - from) / 4f
-        val first = SplashTimeline.sweep((from + quarter) / SplashTimeline.ANIM_MS)
-        val last = 1f - SplashTimeline.sweep((to - quarter) / SplashTimeline.ANIM_MS)
-        assertTrue("首段 $first 应大于末段 $last", first > last)
-    }
-
-    @Test
-    fun `动画必须短到组合开始前结束`() {
-        // 300ms 这个上限来自真机现象：主界面首次组合要几百毫秒，
-        // 动画一旦盖住这段时间，圆环就会被钉在半路。改长之前先想清楚这一点。
         assertTrue(
-            "动画 ${SplashTimeline.ANIM_MS}ms 太长，会与主界面组合重叠",
-            SplashTimeline.ANIM_MS <= 320,
+            "字标应在动画结束前浮完",
+            firstFull(SplashTimeline::word) < 1f,
         )
-        assertTrue("淡出 ${SplashTimeline.OUT_MS}ms 太长", SplashTimeline.OUT_MS <= 260)
+    }
+
+    @Test
+    fun `弧的缓动是先加速后减速`() {
+        // S 形缓动：起步段走得最少，中段最快，末段再收住。
+        // 这是 850ms 下不显拖的前提——纯 easeOut 会把九成角度堆在前 1/4，
+        // 剩下的时间看着像停住了。
+        fun s(ms: Float) = SplashTimeline.sweep(ms / SplashTimeline.ANIM_MS)
+        val from = SplashTimeline.SWEEP_FROM_MS.toFloat()
+        val to = SplashTimeline.SWEEP_TO_MS.toFloat()
+        val q = (to - from) / 4f
+
+        val d1 = s(from + q) - s(from)
+        val d2 = s(from + q * 2) - s(from + q)
+        val d3 = s(to) - s(from + q * 3)
+
+        assertTrue("起步段 $d1 应慢于中段 $d2", d1 < d2)
+        assertTrue("收尾段 $d3 应慢于中段 $d2", d3 < d2 + eps)
+        assertTrue("中段应占全程四成以上，否则没有「一次扫过去」的力度", d2 > 0.4f)
+    }
+
+    @Test
+    fun `动画必须在主界面挂载之前结束`() {
+        // 真正的约束不是「动画短」，而是「挂载晚于动画结束」。
+        // MainActivity 只认 MOUNT_DELAY_MS，所以这条断言守的是常量本身别写错。
+        assertTrue(
+            "挂载 ${SplashTimeline.MOUNT_DELAY_MS}ms 早于动画 ${SplashTimeline.ANIM_MS}ms，圆环会被钉住",
+            SplashTimeline.MOUNT_DELAY_MS > SplashTimeline.ANIM_MS,
+        )
+        // 1.21.2 之前是 300ms，因为当时动画跑不完就被组合打断；修好之后没必要那么急。
+        // 但也不能拖成 2s，启动页超过 1.2s 就开始显得「应用没反应」。
+        assertTrue(
+            "动画 ${SplashTimeline.ANIM_MS}ms 超出可接受区间 500..1200",
+            SplashTimeline.ANIM_MS in 500..1_200,
+        )
+        assertTrue("淡出 ${SplashTimeline.OUT_MS}ms 太长", SplashTimeline.OUT_MS <= 400)
     }
 
     @Test

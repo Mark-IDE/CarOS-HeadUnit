@@ -75,9 +75,10 @@ class MainActivity : ComponentActivity() {
                     var contentReady by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
                         // 主界面首次组合（建导航、读偏好、初始化列表）要占住主线程几百毫秒。
-                        // 挂在动画中间就是「圆环扫到一半突然钉住」。等 300ms 动画播完再挂，
+                        // 挂在动画中间就是「圆环扫到一半突然钉住」。等动画播完再挂，
                         // 那几百毫秒落在静止的启动页上，用户只会觉得「启动页停了一下」。
-                        delay(SplashTimeline.ANIM_MS + 40L)
+                        // 时长只认 SplashTimeline，动画改慢改快这里自动跟上。
+                        delay(SplashTimeline.MOUNT_DELAY_MS.toLong())
                         mountContent = true
                     }
                     Box(Modifier.fillMaxSize()) {
