@@ -482,3 +482,5 @@ SOC / 总电压 / 电流 / 单体压差 / 温度 / MOS 状态 / 循环次数。
 | `CarOS车机-v1.21.5.apk` | 可直接安装的成品 |
 
 **不含**：`build/`、`.gradle/`、`local.properties`、旧版本 APK（旧版见资料库「历史版本」包）。
+
+包内 `app/build.gradle.kts` 的 `versionName` 应与包名一致（`1.21.5`）。本项目在 1.21.4 曾出现「工程包里的 `app/` 是旧快照」的问题——交付前务必解压到空目录跑一次 `assembleDebug`，并用 `aapt2 dump badging` 核对 APK 的 `versionCode`。

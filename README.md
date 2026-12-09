@@ -22,7 +22,7 @@
 | 文件 | 大小 | 内容 |
 |---|---|---|
 | **CarOS-v1.21.5.apk** | 18.9 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
-| **CarOS-v1.21.5-full-project.zip** | 12.2 MB | **完整工程**。全部源码 + 103 张界面预览图与动画预览 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
+| **CarOS-v1.21.5-full-project.zip** | 30.6 MB | **完整工程**。全部源码 + 103 张界面预览图与动画预览 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
 
 只要代码、不要预览图和 APK 的话，`git clone` 本仓库即可，体积 1.3 MB。
 
