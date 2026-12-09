@@ -1,7 +1,8 @@
 package com.caros.headunit.ui.screens
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -38,21 +40,67 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
+ * 启动动画的时间轴。
+ *
+ * 所有效果压成一条 0..1 的进度，而不是四个各自 `animateTo` 的 Animatable——
+ * 一条进度只会让绘制层失效一次，四条会各自驱动一次状态变更。
+ * 纯函数，端点由单测钉死。
+ */
+object SplashTimeline {
+    /** 主体时长（圆环 + 字标），淡出另算。 */
+    const val TOTAL_MS = 1100
+    const val OUT_MS = 170
+
+    private fun seg(t: Float, fromMs: Int, toMs: Int): Float =
+        ((t * TOTAL_MS - fromMs) / (toMs - fromMs).toFloat()).coerceIn(0f, 1f)
+
+    /** 0 → 200ms：轨道整体淡入。 */
+    fun ring(t: Float): Float = seg(t, 0, 200)
+
+    /**
+     * 80 → 980ms：进度弧扫过 300°。
+     *
+     * easeOutQuint：起步快、收尾长尾，看起来像「猛地转过去然后稳稳卡住」。
+     * 换掉原来的 cubic-bezier 是因为这里只需要一个纯函数，方便逐端断言。
+     */
+    fun sweep(t: Float): Float {
+        val inv = 1f - seg(t, 80, 980)
+        return 1f - inv * inv * inv * inv * inv
+    }
+
+    /** 320 → 880ms：字标浮现。 */
+    fun word(t: Float): Float = seg(t, 320, 880)
+}
+
+private val RING_SIZE = 168.dp
+
+/** 虚线内圈的几何是固定的，路径效果只建一次。 */
+private val dashEffect: PathEffect by lazy {
+    PathEffect.dashPathEffect(floatArrayOf(2f, 11f))
+}
+
+/**
  * 启动动画。
  *
- * 时间刻意压在 1.5 秒内：这是「上车就要走」的场景，动画再好也不该让人等。
- * 主界面在它下面已经组合完成，淡出后是直接露出来，不是再加载一次。
+ * 性能上有三处是刻意为之，都是为了让车机那种弱 GPU 也别掉帧：
+ *
+ * 1. **不随时间改字距**。原来的 `letterSpacing` 随进度变化，等于每帧重建一次
+ *    Paragraph（文字测量 + 排版 + 断行），一屏两个字就是每帧两次，60fps 下每秒
+ *    上百次文本重排——这是「不流畅」最主要的来源。现在字距写死，只做透明度和
+ *    6dp 上移，两者都能交给 RenderNode 合成，不碰文本排版。
+ * 2. **圆环在绘制阶段读进度**。`Canvas` 的 draw lambda 里读 `progress.value`，
+ *    进度变化只让绘制失效，不触发重组、不重新测量布局。
+ * 3. **淡出只改透明度，不做缩放**。全屏 RenderNode 改 scale 会让内容重新栅格化，
+ *    改 alpha 只是合成一次，成本差一个量级。
+ *
  * 任意位置轻触可立刻跳过。
  */
 @Composable
 fun SplashOverlay(onFinish: () -> Unit) {
     val scope = rememberCoroutineScope()
     val finished = remember { mutableStateOf(false) }
-
-    val ringAlpha = remember { Animatable(0f) }
-    val sweep = remember { Animatable(0f) }
-    val wordAlpha = remember { Animatable(0f) }
-    val fade = remember { Animatable(1f) }
+    val progress = remember { Animatable(0f) }
+    val out = remember { Animatable(1f) }
 
     val ctx = LocalContext.current
     val version = remember(ctx) {
@@ -61,35 +109,20 @@ fun SplashOverlay(onFinish: () -> Unit) {
         }.getOrNull().orEmpty()
     }
 
-    fun finishNow(animated: Boolean) {
+    fun finishNow() {
         if (finished.value) return
         finished.value = true
-        if (!animated) {
-            onFinish()
-            return
-        }
         scope.launch {
-            fade.animateTo(0f, tween(180))
+            out.animateTo(0f, tween(140))
             onFinish()
         }
     }
 
     LaunchedEffect(Unit) {
-        launch { ringAlpha.animateTo(1f, tween(240)) }
-        launch {
-            sweep.animateTo(
-                1f,
-                tween(
-                    durationMillis = 900,
-                    delayMillis = 120,
-                    easing = CubicBezierEasing(0.22f, 1f, 0.32f, 1f),
-                ),
-            )
-        }
-        launch { wordAlpha.animateTo(1f, tween(560, delayMillis = 420)) }
-        delay(1_200)
-        fade.animateTo(0f, tween(360))
-        // 主动淡出跑完再交权，避免动画被中途掐断
+        // 线性推进，让 SplashTimeline 里的毫秒区间和真实时间一一对应
+        launch { progress.animateTo(1f, tween(SplashTimeline.TOTAL_MS, easing = LinearEasing)) }
+        delay(SplashTimeline.TOTAL_MS.toLong())
+        out.animateTo(0f, tween(SplashTimeline.OUT_MS))
         if (!finished.value) {
             finished.value = true
             onFinish()
@@ -100,101 +133,130 @@ fun SplashOverlay(onFinish: () -> Unit) {
         Modifier
             .fillMaxSize()
             .background(CarColors.Background)
-            .graphicsLayer {
-                alpha = fade.value
-                val s = 1f + (1f - fade.value) * 0.04f
-                scaleX = s
-                scaleY = s
-            }
+            // 只在绘制阶段读 out：淡出期间不重组、不重新布局
+            .graphicsLayer { alpha = out.value }
             .pointerInput(Unit) {
-                detectTapGestures { finishNow(animated = true) }
+                detectTapGestures { finishNow() }
             },
         contentAlignment = Alignment.Center,
     ) {
-        SplashMark(
-            ringAlpha = ringAlpha.value,
-            sweep = sweep.value,
-            wordAlpha = wordAlpha.value,
-        )
+        SplashLive(progress)
 
         Text(
             if (version.isBlank()) "" else "v$version",
-            color = CarColors.TextTertiary.copy(alpha = 0.55f * wordAlpha.value),
+            color = CarColors.TextTertiary.copy(alpha = 0.55f),
             fontSize = 8.sp,
             letterSpacing = 1.5.sp,
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 18.dp, bottom = 14.dp),
+                .padding(end = 18.dp, bottom = 14.dp)
+                .graphicsLayer { alpha = SplashTimeline.word(progress.value) },
         )
     }
 }
 
-/** 拆出来是为了能被截图测试单独渲染某一帧（动画本身没法在单测里跑）。 */
+/** 运行时那一份：所有随时间变化的量都在绘制阶段读，不产生重组。 */
+@Composable
+private fun SplashLive(progress: Animatable<Float, AnimationVector1D>) {
+    Box(contentAlignment = Alignment.Center) {
+        // 静态几何，只绘制一次
+        Canvas(Modifier.size(RING_SIZE)) { drawDashedInner() }
+
+        Canvas(Modifier.size(RING_SIZE)) {
+            val t = progress.value
+            drawRings(SplashTimeline.ring(t), SplashTimeline.sweep(t))
+        }
+
+        Box(
+            Modifier.graphicsLayer {
+                val w = SplashTimeline.word(progress.value)
+                alpha = w
+                translationY = (1f - w) * 6.dp.toPx()
+            },
+        ) {
+            SplashWord()
+        }
+    }
+}
+
+/** 截图测试用的那一份：固定帧，直接给值。 */
 @Composable
 fun SplashMark(ringAlpha: Float, sweep: Float, wordAlpha: Float) {
     Box(contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(168.dp)) {
-            val track = 2.dp.toPx()
-            val rect = Rect(track, track, size.width - track, size.height - track)
-
-            // 底层轨道：整圈，压得很淡，只用来交代「还差多少」
-            drawArc(
-                color = CarColors.Outline.copy(alpha = 0.40f * ringAlpha),
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = rect.topLeft,
-                size = rect.size,
-                style = Stroke(width = track),
-            )
-
-            // 进度弧：300° 收口，留 60° 缺口，避免看起来像在转圈的加载态
-            drawArc(
-                color = CarColors.Accent.copy(alpha = ringAlpha),
-                startAngle = -90f,
-                sweepAngle = 300f * sweep.coerceIn(0f, 1f),
-                useCenter = false,
-                topLeft = rect.topLeft,
-                size = rect.size,
-                style = Stroke(width = track * 1.7f, cap = StrokeCap.Round),
-            )
-
-            // 内圈虚线：给动画一层机械表盘的质感，不做装饰性光晕
-            val inset = 16.dp.toPx()
-            val inner = Rect(inset, inset, size.width - inset, size.height - inset)
-            drawArc(
-                color = CarColors.Accent.copy(alpha = 0.14f * ringAlpha),
-                startAngle = 0f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = inner.topLeft,
-                size = inner.size,
-                style = Stroke(
-                    width = 1.dp.toPx(),
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(2f, 11f)),
-                ),
-            )
-        }
-
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center,
+        Canvas(Modifier.size(RING_SIZE)) { drawDashedInner() }
+        Canvas(Modifier.size(RING_SIZE)) { drawRings(ringAlpha, sweep) }
+        Box(
+            Modifier.graphicsLayer {
+                alpha = wordAlpha
+                translationY = (1f - wordAlpha) * 6.dp.toPx()
+            },
         ) {
-            Text(
-                "CAROS",
-                color = CarColors.TextPrimary.copy(alpha = wordAlpha),
-                fontSize = 21.sp,
-                fontWeight = FontWeight.SemiBold,
-                // 字距从 12 收到 5：比单纯淡入更有「锁定」的感觉
-                letterSpacing = (12f - 7f * wordAlpha).sp,
-            )
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "车机仪表盘",
-                color = CarColors.TextSecondary.copy(alpha = wordAlpha * 0.82f),
-                fontSize = 8.sp,
-                letterSpacing = 3.sp,
-            )
+            SplashWord()
         }
     }
+}
+
+@Composable
+private fun SplashWord() {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            "CAROS",
+            color = CarColors.TextPrimary,
+            fontSize = 21.sp,
+            fontWeight = FontWeight.SemiBold,
+            // 字距固定。让它随动画变化等于每帧重建 Paragraph，是上一版卡顿的主因
+            letterSpacing = 6.sp,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "车机仪表盘",
+            color = CarColors.TextSecondary.copy(alpha = 0.82f),
+            fontSize = 8.sp,
+            letterSpacing = 3.sp,
+        )
+    }
+}
+
+private fun DrawScope.drawRings(ringAlpha: Float, sweep: Float) {
+    val track = 2.dp.toPx()
+    val rect = Rect(track, track, size.width - track, size.height - track)
+
+    // 底层轨道：整圈，压得很淡，只用来交代「还差多少」
+    drawArc(
+        color = CarColors.Outline.copy(alpha = 0.40f * ringAlpha),
+        startAngle = -90f,
+        sweepAngle = 360f,
+        useCenter = false,
+        topLeft = rect.topLeft,
+        size = rect.size,
+        style = Stroke(width = track),
+    )
+
+    // 进度弧：300° 收口，留 60° 缺口，避免看起来像在转圈的加载态
+    drawArc(
+        color = CarColors.Accent.copy(alpha = ringAlpha),
+        startAngle = -90f,
+        sweepAngle = 300f * sweep.coerceIn(0f, 1f),
+        useCenter = false,
+        topLeft = rect.topLeft,
+        size = rect.size,
+        style = Stroke(width = track * 1.7f, cap = StrokeCap.Round),
+    )
+}
+
+private fun DrawScope.drawDashedInner() {
+    val inset = 16.dp.toPx()
+    val inner = Rect(inset, inset, size.width - inset, size.height - inset)
+    drawArc(
+        color = CarColors.Accent.copy(alpha = 0.14f),
+        startAngle = 0f,
+        sweepAngle = 360f,
+        useCenter = false,
+        topLeft = inner.topLeft,
+        size = inner.size,
+        style = Stroke(width = 1.dp.toPx(), pathEffect = dashEffect),
+    )
 }

@@ -11,6 +11,7 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -29,6 +30,7 @@ import com.caros.headunit.ui.VehicleViewModel
 import com.caros.headunit.ui.screens.SplashOverlay
 import com.caros.headunit.ui.theme.CarOSTheme
 import com.zyfzsi.ninebotdash.ble.AndroidBleTransport
+import kotlinx.coroutines.delay
 
 class MainActivity : ComponentActivity() {
 
@@ -66,17 +68,26 @@ class MainActivity : ComponentActivity() {
             ) {
                 CarOSTheme {
                     var showSplash by remember { mutableStateOf(true) }
+                    // 主界面的首次组合（含读取偏好、建列表）会占住主线程几十到上百毫秒。
+                    // 放在第 0 帧会和动画首帧撞在一起，表现为「点开图标先僵一下」。
+                    // 推迟 240ms：那会儿圆环已经在扫，卡顿被动作盖住，观感明显好于开头一顿。
+                    var mountContent by remember { mutableStateOf(false) }
+                    LaunchedEffect(Unit) {
+                        delay(240)
+                        mountContent = true
+                    }
                     Box(Modifier.fillMaxSize()) {
-                        // 主界面先组合好，动画只是盖在上面，淡出后直接露出来
-                        CarOsApp(
-                            vm = vm,
-                            onRequestPermissions = { requestRuntimePermissions() },
-                            uiScale = uiScale,
-                            onScaleChange = { newScale ->
-                                uiScale = newScale
-                                UiPrefs.saveScale(this@MainActivity, newScale)
-                            },
-                        )
+                        if (mountContent) {
+                            CarOsApp(
+                                vm = vm,
+                                onRequestPermissions = { requestRuntimePermissions() },
+                                uiScale = uiScale,
+                                onScaleChange = { newScale ->
+                                    uiScale = newScale
+                                    UiPrefs.saveScale(this@MainActivity, newScale)
+                                },
+                            )
+                        }
                         if (showSplash) {
                             SplashOverlay(
                                 onFinish = {

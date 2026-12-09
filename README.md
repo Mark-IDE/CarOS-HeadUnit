@@ -9,7 +9,7 @@
 
 面向九号（Segway-Ninebot）电动车仪表屏场景，可运行在车机、平板或普通手机上横屏使用。
 
-`v1.21.1` · `versionCode 27` · Kotlin 2.x · Compose · GPL-3.0
+`v1.21.2` · `versionCode 28` · Kotlin 2.x · Compose · GPL-3.0
 
 > **[⬇ 下载安装包 APK / 完整工程包](https://github.com/Mark-IDE/CarOS-HeadUnit/releases/latest)** · 调试签名，Android 8.0+
 
@@ -21,8 +21,8 @@
 
 | 文件 | 大小 | 内容 |
 |---|---|---|
-| **CarOS-v1.21.1.apk** | 18.5 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
-| **CarOS-v1.21.1-full-project.zip** | 29 MB | **完整工程**。全部源码 + 97 张界面预览图 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
+| **CarOS-v1.21.2.apk** | 18.5 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
+| **CarOS-v1.21.2-full-project.zip** | 29 MB | **完整工程**。全部源码 + 97 张界面预览图 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
 
 只要代码、不要预览图和 APK 的话，`git clone` 本仓库即可，体积 1.3 MB。
 
@@ -34,7 +34,7 @@
 | 自绘仪表盘渲染，9 套主题，支持 `.carosdash` 自定义包 | ✅ 真机可用 |
 | 848×480 / 1024×600 等分辨率自适应，宽屏双列布局 | ✅ 可用 |
 | 骑行记录、轨迹、功率曲线、电池明细 | ✅ 可用 |
-| 启动动画（1.2 秒圆环扫过 + 淡出，可点击跳过，动画期间不弹权限框） | ✅ 可用 |
+| 启动动画（约 1.1 秒圆环扫过 + 淡出，可点击跳过，动画期间不弹权限框） | ✅ 可用 |
 | BLE 投屏指令（`0x23:0x71`）让仪表进入接收态 | ✅ 真机可用 |
 | 视频帧投送到车机（H.264 + RTP/UDP，含 JPEG / KCP 协议层） | ⚠️ 协议栈完整，实机未打通 |
 
@@ -55,7 +55,7 @@ export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk
 
 ./gradlew assembleDebug          # 产物 app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # 81 个单元测试
+./gradlew testDebugUnitTest      # 87 个单元测试
 ```
 
 没有 `local.properties` 也能构建，SDK 路径走环境变量即可。
