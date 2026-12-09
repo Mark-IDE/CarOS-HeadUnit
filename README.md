@@ -9,7 +9,7 @@
 
 面向九号（Segway-Ninebot）电动车仪表屏场景，可运行在车机、平板或普通手机上横屏使用。
 
-`v1.21.5` · `versionCode 31` · Kotlin 2.x · Compose · GPL-3.0
+`v1.22.0` · `versionCode 32` · Kotlin 2.x · Compose · GPL-3.0
 
 > **[⬇ 下载安装包 APK / 完整工程包](https://github.com/Mark-IDE/CarOS-HeadUnit/releases/latest)** · 调试签名，Android 8.0+
 
@@ -21,8 +21,8 @@
 
 | 文件 | 大小 | 内容 |
 |---|---|---|
-| **CarOS-v1.21.5.apk** | 18.9 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
-| **CarOS-v1.21.5-full-project.zip** | 30.6 MB | **完整工程**。全部源码 + 103 张界面预览图与动画预览 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
+| **CarOS-v1.22.0.apk** | 18.9 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
+| **CarOS-v1.22.0-full-project.zip** | 30.7 MB | **完整工程**。全部源码 + 104 张界面预览图与动画预览 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
 
 只要代码、不要预览图和 APK 的话，`git clone` 本仓库即可，体积 1.3 MB。
 
@@ -45,6 +45,30 @@
 
 核心不变量只有一条：**主界面挂载必须晚于动画结束**。`MainActivity` 只读 `SplashTimeline.MOUNT_DELAY_MS`，改时长时挂载点自动跟随，两边不会错位。
 
+## 多品牌支持到哪一步
+
+![多品牌设备列表](品牌支持/设备列表-多品牌.png)
+
+1.22.0 起，扫描页不再只认九号。八个品牌的广播名都能识别，按品牌着色，左边的竖条一眼看出是哪家。
+
+| 品牌 | 支持度 | 能读什么 |
+|---|---|---|
+| 九号 Segway-Ninebot | **完整遥测** | 车速 / 功率 / 电量 / 电压 / 里程 / 胎压 / 档位，支持仪表投屏 |
+| 极核 ZEEHO | **部分** | 内置 PXC 投屏协议（Wi-Fi 反连）；BLE 侧读不到整车遥测 |
+| 小牛 / 爱玛 / 雅迪 / 绿源 / 台铃 / 首驱 | **仅识别** | 认出品牌、能连上；数据取决于设备是否暴露标准 GATT 服务 |
+
+**为什么别的牌子读不到数据**：这些厂商的应用层协议都没有公开文档。车速电量要走私有帧格式、校验和握手时序，只能从官方 App 里逆出来。硬编一套「看起来能读」的解析比明说读不到更糟——你会照着假数据判断还能不能骑回家。
+
+非九号设备点「探测」会走标准 GATT 试一遍：
+
+- `0x180F` Battery → 电量百分比
+- `0x180A` Device Information → 型号 / 序列号 / 固件 / 厂商
+- `0x1816` Cycling Speed & Cadence → 车轮累计转数，两帧差换算车速
+
+读得到就显示，读不到就写「未暴露标准 GATT 服务」。**不拿 0 冒充电量。**
+
+加新品牌只要在 `VehicleBrandCatalog` 加一项（广播名正则 + 服务 UUID + 支持度 + 说明），有协议再写 driver；没有就停在「仅识别」。
+
 ## 现在能做什么
 
 | 能力 | 状态 |
@@ -55,6 +79,7 @@
 | 骑行记录、轨迹、功率曲线、电池明细 | ✅ 可用 |
 | 启动动画（850ms 圆环扫过，S 形缓动，主界面上屏后淡出，可点击跳过，动画期间不弹权限框） | ✅ 可用 |
 | 启动自检（定位 / 蓝牙权限 / 网易云 / 通知使用权，真实查询；并列屏幕 / 系统 / 机型 / 密度） | ✅ 可用 |
+| 多品牌识别（九号 / 小牛 / 极核 / 爱玛 / 雅迪 / 绿源 / 台铃 / 首驱，按广播名匹配，品牌色区分） | ✅ 可用 |
 | BLE 投屏指令（`0x23:0x71`）让仪表进入接收态 | ✅ 真机可用 |
 | 视频帧投送到车机（H.264 + RTP/UDP，含 JPEG / KCP 协议层） | ⚠️ 协议栈完整，实机未打通 |
 
@@ -75,7 +100,7 @@ export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk
 
 ./gradlew assembleDebug          # 产物 app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # 99 个单元测试
+./gradlew testDebugUnitTest      # 100 个单元测试（app）+ 126（core）
 ```
 
 没有 `local.properties` 也能构建，SDK 路径走环境变量即可。

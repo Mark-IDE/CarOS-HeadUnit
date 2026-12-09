@@ -20,6 +20,11 @@ import com.zyfzsi.ninebotdash.core.ble.NinebotTFTProjectionMode
 import com.zyfzsi.ninebotdash.core.ble.NinebotTFTProjectionState
 import com.zyfzsi.ninebotdash.core.ble.NinebotVehicleProfile
 import com.zyfzsi.ninebotdash.core.telemetry.TirePressureReading
+import com.zyfzsi.ninebotdash.core.vehicle.BrandMatch
+import com.zyfzsi.ninebotdash.core.vehicle.BrandMatcher
+import com.zyfzsi.ninebotdash.core.vehicle.BrandSupport
+import com.zyfzsi.ninebotdash.core.vehicle.StandardGattSnapshot
+import com.zyfzsi.ninebotdash.core.vehicle.VehicleBrandCatalog
 
 /**
  * 车机 <-> NinebotDash 真实 BLE 协议栈的桥接层。
@@ -65,11 +70,29 @@ class CarNinebotBridge(app: Application) {
 
     private val found = LinkedHashMap<String, BLEDiscoveredDevice>()
 
+    /** 每个设备的品牌判定结果，和 [found] 同生命周期。 */
+    private val matches = HashMap<String, BrandMatch>()
+
+    private val genericReader = GenericGattReader(ctx)
+
+    /** 标准 GATT 探测结果（九号以外的品牌）。 */
+    var onGenericResult: ((StandardGattSnapshot) -> Unit)? = null
+
     init {
         transport.onDiscoveredDevice = { dev ->
-            if (dev.isNinebotCandidate) {
+            val match = BrandMatcher.match(
+                name = dev.name,
+                serviceUuids = dev.advertisedServiceUUIDs,
+                manufacturerIds = dev.manufacturerIds,
+                ninebotEvidence = dev.isNinebotCandidate,
+            )
+            // 扫描会带回耳机、手环、邻居的电视。只有认出品牌、或暴露了标准车辆服务的才收。
+            if (BrandMatcher.isWorthShowing(match)) {
                 found[dev.id] = dev
-                onDevicesChanged?.invoke(found.values.map { it.toUiDevice() })
+                matches[dev.id] = match
+                onDevicesChanged?.invoke(
+                    found.values.map { it.toUiDevice(matches[it.id] ?: BrandMatcher.match(it.name)) }
+                )
             }
         }
         // 注意：transport 的三个核心回调由 transportSwitch 接管并分发到对应端口，
@@ -106,8 +129,22 @@ class CarNinebotBridge(app: Application) {
 
     fun startScan() {
         found.clear()
+        matches.clear()
         onDevicesChanged?.invoke(emptyList())
         transport.startScan()
+    }
+
+    /**
+     * 对非九号品牌做一次标准 GATT 探测。
+     *
+     * 只读 0x180F / 0x180A / 0x1816，不碰任何私有特征。读不到就说读不到，
+     * 不拿 0 冒充电量——这条底线见 [StandardGattSnapshot.hasAnyReading]。
+     */
+    fun readGeneric(device: BleDevice) {
+        val brand = VehicleBrandCatalog.byId(device.brandId)
+        genericReader.read(device.address, brand) { snap ->
+            onGenericResult?.invoke(snap)
+        }
     }
 
     fun stopScan() = transport.stopScan()
@@ -179,6 +216,7 @@ class CarNinebotBridge(app: Application) {
     }
 
     fun release() {
+        runCatching { genericReader.cancel() }
         runCatching { bms.shutdown() }
         runCatching { telemetryClient.shutdown() }
         runCatching { pairingClient.shutdown() }
@@ -192,16 +230,24 @@ class CarNinebotBridge(app: Application) {
     }
 }
 
-private fun BLEDiscoveredDevice.toUiDevice(): BleDevice {
+private fun BLEDiscoveredDevice.toUiDevice(match: BrandMatch): BleDevice {
     val advertisedSN = ninebotAdvertisement?.advertisedSNBytes
         ?.let { bytes -> bytes.joinToString("") { "%02X".format(it) } }
         ?.takeIf { looksLikeNinebotSN }
+    val brand = match.brand
     return BleDevice(
         address = id,
         name = name,
         rssi = rssi,
         sn = advertisedSN,
-        profile = if (advertisesNUS) "NUS" else null
+        profile = if (advertisesNUS) "NUS" else null,
+        brandId = brand.id,
+        brandName = brand.displayName,
+        brandShort = brand.shortName,
+        brandColor = brand.colorHex,
+        support = brand.support.rawValue,
+        supportsPairing = brand.support == BrandSupport.FULL,
+        matchReason = match.reason,
     )
 }
 

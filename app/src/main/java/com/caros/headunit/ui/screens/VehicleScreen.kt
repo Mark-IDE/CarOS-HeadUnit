@@ -41,6 +41,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,6 +56,7 @@ import com.caros.headunit.ui.components.StatusPill
 import com.caros.headunit.ui.theme.CarColors
 import com.zyfzsi.ninebotdash.core.ble.NinebotBLEConnectionState
 import com.zyfzsi.ninebotdash.core.ble.NinebotBLEPairingState
+import com.zyfzsi.ninebotdash.core.vehicle.StandardGattSnapshot
 
 @Composable
 fun VehicleScreen(vm: VehicleViewModel, modifier: Modifier = Modifier) {
@@ -65,6 +67,7 @@ fun VehicleScreen(vm: VehicleViewModel, modifier: Modifier = Modifier) {
     val scanning by vm.scanning.collectAsStateWithLifecycle()
     val hasSaved by vm.hasSavedCredential.collectAsStateWithLifecycle()
     val log by vm.log.collectAsStateWithLifecycle()
+    val generic by vm.genericResult.collectAsStateWithLifecycle()
 
     val connected = connection is NinebotBLEConnectionState.Connected
 
@@ -99,11 +102,13 @@ fun VehicleScreen(vm: VehicleViewModel, modifier: Modifier = Modifier) {
                 onCancel = { vm.cancelPairing() },
             )
 
+            GenericProbeCard(generic)
+
             DeviceList(
                 modifier = Modifier.weight(1f),
                 devices = devices,
                 scanning = scanning,
-                onPick = { vm.startPairing(it) },
+                onPick = { vm.openDevice(it) },
             )
         }
 
@@ -277,7 +282,56 @@ private fun PairingCard(pairing: NinebotBLEPairingState, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun DeviceList(
+internal fun GenericProbeCard(snap: StandardGattSnapshot?) {
+    AnimatedVisibility(visible = snap != null) {
+        val s = snap ?: return@AnimatedVisibility
+        CarCard(Modifier.fillMaxWidth(), padding = 12) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Box(Modifier.size(7.dp).clip(CircleShape).background(Color(s.brand.colorHex)))
+                    Text(
+                        "${s.brand.shortName} · 探测结果",
+                        color = CarColors.TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                if (s.hasAnyReading) {
+                    s.model?.let { ProbeRow("型号", it) }
+                    s.serial?.let { ProbeRow("序列号", it) }
+                    s.firmware?.let { ProbeRow("固件", it) }
+                    s.batteryPercent?.let { ProbeRow("电量", "$it%") }
+                    s.advertisedSpeedKmh?.let { ProbeRow("车速", "%.1f km/h".format(it)) }
+                } else {
+                    // 读不到就把原因说清楚，别让用户以为卡住了
+                    Text(
+                        "${s.brand.shortName}未暴露标准 GATT 服务，私有协议未公开",
+                        color = CarColors.Warning,
+                        fontSize = 9.5.sp,
+                    )
+                }
+                if (s.servicesSeen.isNotEmpty()) {
+                    Text(
+                        "已读服务：" + s.servicesSeen.joinToString(" / "),
+                        color = CarColors.TextTertiary,
+                        fontSize = 9.sp,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProbeRow(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, color = CarColors.TextTertiary, fontSize = 9.5.sp)
+        Text(value, color = CarColors.TextPrimary, fontSize = 9.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+internal fun DeviceList(
     modifier: Modifier,
     devices: List<BleDevice>,
     scanning: Boolean,
@@ -285,11 +339,11 @@ private fun DeviceList(
 ) {
     CarCard(modifier.fillMaxWidth(), padding = 12) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            SectionTitle("附近设备", trailing = if (scanning) "扫描中…" else "${devices.size} 台", compact = true)
+            SectionTitle("附近车辆", trailing = if (scanning) "扫描中…" else "${devices.size} 台", compact = true)
             if (devices.isEmpty()) {
                 Box(Modifier.fillMaxWidth().height(72.dp), contentAlignment = Alignment.Center) {
                     Text(
-                        if (scanning) "正在搜索九号车辆…" else "点击「扫描车辆」发现设备",
+                        if (scanning) "正在搜索附近车辆…" else "点击「扫描车辆」发现设备",
                         color = CarColors.TextTertiary,
                         fontSize = 11.sp,
                     )
@@ -306,34 +360,89 @@ private fun DeviceList(
 }
 
 @Composable
-private fun DeviceRow(dev: BleDevice, onClick: () -> Unit) {
+internal fun DeviceRow(dev: BleDevice, onClick: () -> Unit) {
+    val brandColor = Color(dev.brandColor)
+    val canPair = dev.supportsPairing
     Row(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
             .background(CarColors.SurfaceHigh)
             .clickable(onClick = onClick)
-            .padding(horizontal = 9.dp, vertical = 7.dp),
+            .padding(horizontal = 7.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Icon(Icons.Filled.Bluetooth, null, tint = CarColors.Accent, modifier = Modifier.size(16.dp))
-        Column(Modifier.weight(1f)) {
-            Text(dev.name.ifBlank { "未知设备" }, color = CarColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1)
+        // 品牌色竖条：扫一眼就能区分「这排是九号还是别的牌子」
+        Box(
+            Modifier
+                .width(3.dp)
+                .height(28.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(brandColor),
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            // 设备名独占一行：九号的广播名是 14 位车架号，和品牌标挤一行必被截
             Text(
-                buildString {
-                    append(dev.address)
-                    dev.sn?.let { append("  ·  SN ").append(it) }
-                },
-                color = CarColors.TextTertiary,
-                fontSize = 9.5.sp,
+                dev.name.ifBlank { "未知设备" },
+                color = CarColors.TextPrimary,
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                BrandTag(dev.brandShort, brandColor)
+                // 九号的广播名就是车架号，地址行再写一遍 SN 是重复信息
+                Text(
+                    buildString {
+                        append(dev.address)
+                        val sn = dev.sn
+                        if (!sn.isNullOrBlank() && !dev.name.equals(sn, ignoreCase = true)) {
+                            append("  ·  ").append(sn)
+                        }
+                    },
+                    color = CarColors.TextTertiary,
+                    fontSize = 9.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+            }
+        }
+        Text("${dev.rssi}", color = CarColors.TextSecondary, fontSize = 9.sp, maxLines = 1, softWrap = false)
+        // 只有真能走配对握手的品牌才写「配对」；其余写「探测」，
+        // 因为点下去只是读标准 GATT，不会建立整车会话
+        Box(
+            Modifier
+                .clip(CircleShape)
+                .background(if (canPair) CarColors.Accent else brandColor.copy(alpha = 0.18f))
+                .padding(horizontal = 8.dp, vertical = 4.dp),
+        ) {
+            Text(
+                if (canPair) "配对" else "探测",
+                color = if (canPair) Color(0xFF00141A) else brandColor,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                softWrap = false,
             )
         }
-        Text("${dev.rssi}", color = CarColors.TextSecondary, fontSize = 9.5.sp)
-        Box(
-            Modifier.clip(CircleShape).background(CarColors.Accent).padding(horizontal = 9.dp, vertical = 4.dp),
-        ) { Text("配对", color = Color(0xFF00141A), fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+    }
+}
+
+@Composable
+private fun BrandTag(text: String, color: Color) {
+    Box(
+        Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(color.copy(alpha = 0.16f))
+            .padding(horizontal = 4.dp, vertical = 1.dp),
+    ) {
+        Text(text, color = color, fontSize = 8.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

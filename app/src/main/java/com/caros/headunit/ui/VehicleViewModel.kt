@@ -32,6 +32,8 @@ import com.zyfzsi.ninebotdash.core.ble.NinebotBLEConnectionState
 import com.zyfzsi.ninebotdash.core.ble.NinebotBLECredentials
 import com.zyfzsi.ninebotdash.core.ble.NinebotBLEPairingState
 import com.zyfzsi.ninebotdash.core.ble.NinebotTFTProjectionState
+import com.zyfzsi.ninebotdash.core.vehicle.StandardGattSnapshot
+import com.zyfzsi.ninebotdash.core.vehicle.VehicleBrandCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -66,6 +68,10 @@ class VehicleViewModel(app: Application) : AndroidViewModel(app) {
 
     private val _scanning = MutableStateFlow(false)
     val scanning: StateFlow<Boolean> = _scanning.asStateFlow()
+
+    /** 非九号品牌的标准 GATT 探测结果；null 表示还没探测过。 */
+    private val _genericResult = MutableStateFlow<StandardGattSnapshot?>(null)
+    val genericResult: StateFlow<StandardGattSnapshot?> = _genericResult.asStateFlow()
 
     private val _hasSavedCredential = MutableStateFlow(loadHasCredential())
     val hasSavedCredential: StateFlow<Boolean> = _hasSavedCredential.asStateFlow()
@@ -159,6 +165,13 @@ class VehicleViewModel(app: Application) : AndroidViewModel(app) {
         }
         bridge.onMessage = { msg -> appendLog(msg) }
         bridge.onTftProjectionChanged = { st -> _tftProjection.value = st }
+        bridge.onGenericResult = { snap ->
+            _genericResult.value = snap
+            appendLog(snap.summary())
+            if (!snap.hasAnyReading) {
+                appendLog("${snap.brand.shortName}没有暴露标准 GATT 服务——私有协议未公开，本机读不到整车遥测")
+            }
+        }
 
         savedBms = BmsPrefs.load(getApplication())
         _bmsKind.value = savedBms?.kind ?: BMSKind.AUTO
@@ -383,9 +396,10 @@ class VehicleViewModel(app: Application) : AndroidViewModel(app) {
             return
         }
         _devices.value = emptyList()
+        _genericResult.value = null
         _scanning.value = true
         bridge.startScan()
-        appendLog("开始扫描附近九号车辆…")
+        appendLog("开始扫描附近车辆（九号 / 小牛 / 极核 / 爱玛 / 雅迪 / 绿源 / 台铃 / 首驱）…")
         bridge.stopScanAfter(12_000L) {
             _scanning.value = false
             appendLog("扫描结束，共发现 ${_devices.value.size} 台候选设备")
@@ -402,6 +416,26 @@ class VehicleViewModel(app: Application) : AndroidViewModel(app) {
         appendLog("开始一键配对：${device.name}")
         bridge.startPairing(device)
     }
+
+    /**
+     * 非九号品牌：只做标准 GATT 探测。
+     *
+     * 不伪装成配对——这些品牌没有可用的配对握手实现，写「配对」会让用户
+     * 以为已接入整车，实际只拿到型号和固件。
+     */
+    fun readGeneric(device: BleDevice) {
+        stopScan()
+        appendLog("探测 ${device.brandShort} · ${device.name}（标准 GATT，最多 8 秒）")
+        bridge.readGeneric(device)
+    }
+
+    /** 设备点进去的统一入口：九号走配对，其余走探测。 */
+    fun openDevice(device: BleDevice) {
+        if (device.supportsPairing) startPairing(device) else readGeneric(device)
+    }
+
+    /** 品牌支持矩阵，设置页/关于页展示用。 */
+    fun brandCatalog() = VehicleBrandCatalog.supported
 
     fun cancelPairing() {
         bridge.cancelPairing()
