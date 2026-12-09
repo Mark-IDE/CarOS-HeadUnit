@@ -1,15 +1,15 @@
 # CarOS · 九号车机仪表盘
 
 > [!IMPORTANT]
-> ### 请横屏使用！
-> 本应用是按**车机横向屏幕**画的（界面最小 848×480，宽屏才走双列布局）。竖屏下会被挤压、按钮可能被截断。
-> **装好后请把设备横过来，并打开系统的「方向锁定」**——应用本身没有强制锁定横屏，系统一旋转它也会跟着转。
+> ### 请横屏使用
+> 应用已在清单里锁定 **`sensorLandscape`**：竖着拿也不会转成竖屏，打开就是横的（支持左右翻转）。
+> 界面按车机横屏设计，最小 848×480，竖屏设备请横过来放。
 
 原生 Android 车机应用（Kotlin + Jetpack Compose），**只复用 NinebotDash（上游开源项目）的 BLE 协议栈与仪表盘渲染层，界面全部自研**。
 
 面向九号（Segway-Ninebot）电动车仪表屏场景，可运行在车机、平板或普通手机上横屏使用。
 
-`v1.21.0` · `versionCode 26` · Kotlin 2.x · Compose · GPL-3.0
+`v1.21.1` · `versionCode 27` · Kotlin 2.x · Compose · GPL-3.0
 
 > **[⬇ 下载安装包 APK / 完整工程包](https://github.com/Mark-IDE/CarOS-HeadUnit/releases/latest)** · 调试签名，Android 8.0+
 
@@ -21,8 +21,8 @@
 
 | 文件 | 大小 | 内容 |
 |---|---|---|
-| **CarOS-v1.21.0.apk** | 18.5 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
-| **CarOS-v1.21.0-full-project.zip** | 29 MB | **完整工程**。全部源码 + 97 张界面预览图 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
+| **CarOS-v1.21.1.apk** | 18.5 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
+| **CarOS-v1.21.1-full-project.zip** | 29 MB | **完整工程**。全部源码 + 97 张界面预览图 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
 
 只要代码、不要预览图和 APK 的话，`git clone` 本仓库即可，体积 1.3 MB。
 
@@ -34,6 +34,7 @@
 | 自绘仪表盘渲染，9 套主题，支持 `.carosdash` 自定义包 | ✅ 真机可用 |
 | 848×480 / 1024×600 等分辨率自适应，宽屏双列布局 | ✅ 可用 |
 | 骑行记录、轨迹、功率曲线、电池明细 | ✅ 可用 |
+| 启动动画（1.2 秒圆环扫过 + 淡出，可点击跳过，动画期间不弹权限框） | ✅ 可用 |
 | BLE 投屏指令（`0x23:0x71`）让仪表进入接收态 | ✅ 真机可用 |
 | 视频帧投送到车机（H.264 + RTP/UDP，含 JPEG / KCP 协议层） | ⚠️ 协议栈完整，实机未打通 |
 
@@ -54,7 +55,7 @@ export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk
 
 ./gradlew assembleDebug          # 产物 app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # 79 个单元测试
+./gradlew testDebugUnitTest      # 81 个单元测试
 ```
 
 没有 `local.properties` 也能构建，SDK 路径走环境变量即可。

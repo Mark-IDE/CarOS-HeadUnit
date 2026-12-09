@@ -8,10 +8,14 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.core.content.ContextCompat
@@ -22,6 +26,7 @@ import com.caros.headunit.data.UiPrefs
 import com.caros.headunit.data.lyrics.LyricsRepository
 import com.caros.headunit.ui.CarOsApp
 import com.caros.headunit.ui.VehicleViewModel
+import com.caros.headunit.ui.screens.SplashOverlay
 import com.caros.headunit.ui.theme.CarOSTheme
 import com.zyfzsi.ninebotdash.ble.AndroidBleTransport
 
@@ -31,6 +36,9 @@ class MainActivity : ComponentActivity() {
 
     /** 全局界面缩放，持久化在 UiPrefs；车机屏幕固定，用它保证一屏放下。 */
     private var uiScale by mutableStateOf(0.9f)
+
+    /** 权限弹窗压到启动动画之后再弹，否则首启是「动画 + 系统弹窗」糊在一起。 */
+    private var pendingPermissionRequest = false
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -57,23 +65,36 @@ class MainActivity : ComponentActivity() {
                 )
             ) {
                 CarOSTheme {
-                    CarOsApp(
-                        vm = vm,
-                        onRequestPermissions = { requestRuntimePermissions() },
-                        uiScale = uiScale,
-                        onScaleChange = { newScale ->
-                            uiScale = newScale
-                            UiPrefs.saveScale(this, newScale)
-                        },
-                    )
+                    var showSplash by remember { mutableStateOf(true) }
+                    Box(Modifier.fillMaxSize()) {
+                        // 主界面先组合好，动画只是盖在上面，淡出后直接露出来
+                        CarOsApp(
+                            vm = vm,
+                            onRequestPermissions = { requestRuntimePermissions() },
+                            uiScale = uiScale,
+                            onScaleChange = { newScale ->
+                                uiScale = newScale
+                                UiPrefs.saveScale(this@MainActivity, newScale)
+                            },
+                        )
+                        if (showSplash) {
+                            SplashOverlay(
+                                onFinish = {
+                                    showSplash = false
+                                    if (pendingPermissionRequest) {
+                                        pendingPermissionRequest = false
+                                        requestRuntimePermissions()
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // 首次进入主动申请必要权限
-        if (!hasAllBlePermissions()) {
-            requestRuntimePermissions()
-        }
+        // 首次进入主动申请必要权限，但等启动动画放完再弹
+        pendingPermissionRequest = !hasAllBlePermissions()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
