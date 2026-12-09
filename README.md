@@ -6,6 +6,8 @@
 
 `v1.21.0` · `versionCode 26` · Kotlin 2.x · Compose · GPL-3.0
 
+> **[⬇ 下载安装包 APK](https://github.com/Mark-IDE/CarOS-HeadUnit/releases/latest)** · 调试签名，Android 8.0+
+
 ---
 
 ## 现在能做什么
