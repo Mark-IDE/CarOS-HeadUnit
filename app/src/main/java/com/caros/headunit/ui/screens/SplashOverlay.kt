@@ -10,11 +10,15 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -111,6 +115,15 @@ object SplashTimeline {
 
     /** 240 → 780ms：字标浮现。 */
     fun word(t: Float): Float = seg(t, WORD_FROM_MS, WORD_TO_MS)
+
+    /**
+     * 自检行逐条点亮，300ms 起每行错开 45ms。
+     *
+     * 错开是为了让"正在自检"这件事看得见：四个点同时亮只是装饰，
+     * 依次亮才像真的在挨个查。区间整体压在 850ms 内，不拖长启动。
+     */
+    fun row(t: Float, index: Int): Float =
+        seg(t, 300 + index * 45, 640 + index * 45)
 }
 
 private val RING_SIZE = 168.dp
@@ -137,7 +150,11 @@ private val dashEffect: PathEffect by lazy {
  * 任意位置轻触可立刻跳过。
  */
 @Composable
-fun SplashOverlay(contentReady: Boolean, onFinish: () -> Unit) {
+fun SplashOverlay(
+    contentReady: Boolean,
+    onFinish: () -> Unit,
+    report: ProbeReport = ProbeReport.Pending,
+) {
     val scope = rememberCoroutineScope()
     val finished = remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
@@ -195,6 +212,10 @@ fun SplashOverlay(contentReady: Boolean, onFinish: () -> Unit) {
     ) {
         SplashLive(progress)
 
+        // 左右两栏自检：左栏结论、右栏设备参数。两栏都贴着屏幕两侧，
+        // 中间 168dp 留给圆环，互不重叠（见 SplashPanel 的宽度约束）
+        SplashPanel({ SplashTimeline.row(progress.value, it) }, report)
+
         Text(
             if (version.isBlank()) "" else "v$version",
             color = CarColors.TextTertiary.copy(alpha = 0.55f),
@@ -204,6 +225,95 @@ fun SplashOverlay(contentReady: Boolean, onFinish: () -> Unit) {
                 .align(Alignment.BottomEnd)
                 .padding(end = 18.dp, bottom = 14.dp)
                 .graphicsLayer { alpha = SplashTimeline.word(progress.value) },
+        )
+    }
+}
+
+private val PANEL_SIDE = 44.dp
+private val PANEL_COLUMN = 208.dp
+
+/**
+ * 启动页的系统参数面板。
+ *
+ * 刻意做得很轻：9sp、低对比、只在绘制阶段改透明度。它是"顺带看一眼"的信息，
+ * 不该抢圆环的注意力；也不参与布局动画，位置一次算死。
+ */
+@Composable
+private fun SplashPanel(alphaAt: (Int) -> Float, report: ProbeReport) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = PANEL_SIDE),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ProbeColumn("SELF-CHECK", report.left, alphaAt, Modifier.width(PANEL_COLUMN))
+        Spacer(Modifier.weight(1f))
+        ProbeColumn("DEVICE", report.right, alphaAt, Modifier.width(PANEL_COLUMN))
+    }
+}
+
+@Composable
+private fun ProbeColumn(
+    title: String,
+    rows: List<ProbeRow>,
+    alphaAt: (Int) -> Float,
+    modifier: Modifier,
+) {
+    Column(modifier) {
+        Text(
+            title,
+            color = CarColors.TextTertiary.copy(alpha = 0.62f),
+            fontSize = 7.sp,
+            letterSpacing = 2.sp,
+            modifier = Modifier.graphicsLayer { alpha = alphaAt(0) },
+        )
+        Spacer(Modifier.height(7.dp))
+        rows.forEachIndexed { i, row ->
+            ProbeLine(row) { alphaAt(i) }
+        }
+    }
+}
+
+@Composable
+private fun ProbeLine(row: ProbeRow, alpha: () -> Float) {
+    val tint = when (row.level) {
+        ProbeLevel.OK -> CarColors.Success
+        ProbeLevel.WARN -> CarColors.Warning
+        ProbeLevel.BAD -> CarColors.Danger
+        ProbeLevel.INFO -> CarColors.TextSecondary
+        ProbeLevel.WAIT -> CarColors.TextTertiary
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp)
+            .graphicsLayer {
+                val a = alpha()
+                this.alpha = a
+                translationY = (1f - a) * 4.dp.toPx()
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        // 状态点统一在行首：两栏都靠它扫读，挂在值后面会像被截断的标点
+        Box(
+            Modifier
+                .size(4.dp)
+                .background(tint, CircleShape),
+        )
+        Spacer(Modifier.width(7.dp))
+        Text(
+            row.label,
+            color = CarColors.TextTertiary,
+            fontSize = 9.sp,
+            letterSpacing = 0.3.sp,
+        )
+        Spacer(Modifier.weight(1f))
+        Text(
+            row.value,
+            color = tint,
+            fontSize = 9.sp,
+            letterSpacing = 0.2.sp,
+            maxLines = 1,
         )
     }
 }
@@ -234,8 +344,15 @@ private fun SplashLive(progress: Animatable<Float, AnimationVector1D>) {
 
 /** 截图测试用的那一份：固定帧，直接给值。 */
 @Composable
-fun SplashMark(ringAlpha: Float, sweep: Float, wordAlpha: Float) {
+fun SplashMark(
+    ringAlpha: Float,
+    sweep: Float,
+    wordAlpha: Float,
+    report: ProbeReport? = null,
+    rowAlpha: (Int) -> Float = { 1f },
+) {
     Box(contentAlignment = Alignment.Center) {
+        if (report != null) SplashPanel(rowAlpha, report)
         Canvas(Modifier.size(RING_SIZE)) { drawDashedInner() }
         Canvas(Modifier.size(RING_SIZE)) { drawRings(ringAlpha, sweep) }
         Box(

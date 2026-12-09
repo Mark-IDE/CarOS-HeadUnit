@@ -127,4 +127,34 @@ class SplashTimelineTest {
     fun `有等待上限 不会对着 logo 干等`() {
         assertTrue(SplashTimeline.MAX_WAIT_MS in 1_000..4_000)
     }
+
+    @Test
+    fun `自检行依次点亮并在动画内完成`() {
+        assertEquals("动画一开始不该有行亮着", 0f, SplashTimeline.row(0f, 0), eps)
+        assertEquals(1f, SplashTimeline.row(1f, 3), eps)
+
+        // 逐行错开：第 0 行一定比第 3 行先亮满
+        assertTrue(
+            "第 0 行应早于第 3 行亮完",
+            firstFull { SplashTimeline.row(it, 0) } < firstFull { SplashTimeline.row(it, 3) },
+        )
+
+        // 每行都单调
+        for (i in 0..3) {
+            var prev = -1f
+            var k = 0
+            while (k <= 100) {
+                val v = SplashTimeline.row(k / 100f, i)
+                assertTrue("第 $i 行在 t=${k / 100f} 回退", v >= prev - eps)
+                prev = v
+                k++
+            }
+        }
+
+        // 最后一行必须在动画结束前亮完，否则自检会拖到主界面挂载之后
+        assertTrue(
+            "第 3 行没在动画内亮完",
+            firstFull { SplashTimeline.row(it, 3) } < 1f,
+        )
+    }
 }

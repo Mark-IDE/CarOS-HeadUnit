@@ -9,7 +9,7 @@
 
 面向九号（Segway-Ninebot）电动车仪表屏场景，可运行在车机、平板或普通手机上横屏使用。
 
-`v1.21.4` · `versionCode 30` · Kotlin 2.x · Compose · GPL-3.0
+`v1.21.5` · `versionCode 31` · Kotlin 2.x · Compose · GPL-3.0
 
 > **[⬇ 下载安装包 APK / 完整工程包](https://github.com/Mark-IDE/CarOS-HeadUnit/releases/latest)** · 调试签名，Android 8.0+
 
@@ -21,8 +21,8 @@
 
 | 文件 | 大小 | 内容 |
 |---|---|---|
-| **CarOS-v1.21.4.apk** | 18.9 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
-| **CarOS-v1.21.4-full-project.zip** | 12.1 MB | **完整工程**。全部源码 + 103 张界面预览图与动画预览 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
+| **CarOS-v1.21.5.apk** | 18.9 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
+| **CarOS-v1.21.5-full-project.zip** | 12.2 MB | **完整工程**。全部源码 + 103 张界面预览图与动画预览 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
 
 只要代码、不要预览图和 APK 的话，`git clone` 本仓库即可，体积 1.3 MB。
 
@@ -41,6 +41,8 @@
 | 1.21.3 | **300ms** | 换成"动画先播完，主界面再挂载"，组合落在静止画面上，不再卡；但 300ms 只是够跑完的下限，观感一闪而过 |
 | 1.21.4 | **850ms** | 顺序理顺后不必再压缩，时长还回去，缓动同步换成 S 形（easeOut 在长时长下会"猛转一下然后不动"） |
 
+启动页左右两栏同时兼作自检：左边四项真实检测（定位、蓝牙权限、网易云、通知使用权），右边是屏幕 / 系统 / 机型 / 密度。全部走系统 API，没有写死的演示值——`SplashProbeTest` 用「授权前判红、授权后必须判绿」来守住这一点。橙黄和红是分开的：没装网易云不算故障，本地音乐照样能放。
+
 核心不变量只有一条：**主界面挂载必须晚于动画结束**。`MainActivity` 只读 `SplashTimeline.MOUNT_DELAY_MS`，改时长时挂载点自动跟随，两边不会错位。
 
 ## 现在能做什么
@@ -52,6 +54,7 @@
 | 848×480 / 1024×600 等分辨率自适应，宽屏双列布局 | ✅ 可用 |
 | 骑行记录、轨迹、功率曲线、电池明细 | ✅ 可用 |
 | 启动动画（850ms 圆环扫过，S 形缓动，主界面上屏后淡出，可点击跳过，动画期间不弹权限框） | ✅ 可用 |
+| 启动自检（定位 / 蓝牙权限 / 网易云 / 通知使用权，真实查询；并列屏幕 / 系统 / 机型 / 密度） | ✅ 可用 |
 | BLE 投屏指令（`0x23:0x71`）让仪表进入接收态 | ✅ 真机可用 |
 | 视频帧投送到车机（H.264 + RTP/UDP，含 JPEG / KCP 协议层） | ⚠️ 协议栈完整，实机未打通 |
 
@@ -72,7 +75,7 @@ export JAVA_HOME=/path/to/jdk17
 export ANDROID_HOME=/path/to/android-sdk
 
 ./gradlew assembleDebug          # 产物 app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # 88 个单元测试
+./gradlew testDebugUnitTest      # 99 个单元测试
 ```
 
 没有 `local.properties` 也能构建，SDK 路径走环境变量即可。

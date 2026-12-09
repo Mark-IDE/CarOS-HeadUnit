@@ -24,15 +24,19 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import com.caros.headunit.data.UiPrefs
 import com.caros.headunit.data.lyrics.LyricsRepository
 import com.caros.headunit.ui.CarOsApp
 import com.caros.headunit.ui.VehicleViewModel
+import com.caros.headunit.ui.screens.ProbeReport
 import com.caros.headunit.ui.screens.SplashOverlay
+import com.caros.headunit.ui.screens.SplashProbe
 import com.caros.headunit.ui.screens.SplashTimeline
 import com.caros.headunit.ui.theme.CarOSTheme
 import com.zyfzsi.ninebotdash.ble.AndroidBleTransport
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -43,6 +47,9 @@ class MainActivity : ComponentActivity() {
 
     /** 权限弹窗压到启动动画之后再弹，否则首启是「动画 + 系统弹窗」糊在一起。 */
     private var pendingPermissionRequest = false
+
+    /** 启动页的自检结果。先给占位，检测回来后原地替换，行数不变。 */
+    private var splashProbe by mutableStateOf(ProbeReport.Pending)
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -58,6 +65,12 @@ class MainActivity : ComponentActivity() {
         hideSystemBars()
         uiScale = UiPrefs.loadScale(this)
         LyricsRepository.init(this)
+
+        // 在 setContent 之前发起：这几项要走 binder，冷启动时 PackageManager 可能磨蹭上百毫秒。
+        // collect 内部切到 IO，赋值回主线程；结果通常在动画播完前就到位。
+        lifecycleScope.launch {
+            splashProbe = SplashProbe.collect(this@MainActivity)
+        }
 
         setContent {
             val base = LocalDensity.current
@@ -102,6 +115,7 @@ class MainActivity : ComponentActivity() {
                         if (showSplash) {
                             SplashOverlay(
                                 contentReady = contentReady,
+                                report = splashProbe,
                                 onFinish = {
                                     showSplash = false
                                     if (pendingPermissionRequest) {

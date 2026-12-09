@@ -42,8 +42,8 @@ android {
         applicationId = "com.caros.headunit"
         minSdk = 26
         targetSdk = 35
-        versionCode = 30
-        versionName = "1.21.4"
+        versionCode = 31
+        versionName = "1.21.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
