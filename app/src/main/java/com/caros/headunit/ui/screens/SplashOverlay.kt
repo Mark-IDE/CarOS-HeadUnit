@@ -22,6 +22,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
@@ -36,40 +39,50 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.caros.headunit.ui.theme.CarColors
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * 启动动画的时间轴。
  *
- * 所有效果压成一条 0..1 的进度，而不是四个各自 `animateTo` 的 Animatable——
- * 一条进度只会让绘制层失效一次，四条会各自驱动一次状态变更。
- * 纯函数，端点由单测钉死。
+ * **时长是被真机现象倒逼出来的，不是审美选择。**
+ *
+ * 主界面首次组合（建导航、读偏好、初始化列表）要占住主线程几百毫秒。
+ * 只要动画还在跑，这几百毫秒就是「圆环扫到一半突然钉住」——1.21.2 的真机表现。
+ * 所以动画只剩 300ms，短到能在组合开始前播完；组合期间画面已经静止，
+ * 静止画面没有帧率概念，用户看到的是「启动页停留」，不是卡顿。
+ *
+ * 所有效果压成一条 0..1 的进度：一条进度只让绘制层失效一次。
  */
 object SplashTimeline {
-    /** 主体时长（圆环 + 字标），淡出另算。 */
-    const val TOTAL_MS = 1100
-    const val OUT_MS = 170
+    /** logo 浮现的全部时长。主界面在这之后才挂载，见 MainActivity。 */
+    const val ANIM_MS = 300
+
+    /** 淡出时长。纯透明度，不做缩放。 */
+    const val OUT_MS = 200
+
+    /** 等主界面上屏的上限，超时就直接交权，不能让用户对着 logo 干等。 */
+    const val MAX_WAIT_MS = 2_500
 
     private fun seg(t: Float, fromMs: Int, toMs: Int): Float =
-        ((t * TOTAL_MS - fromMs) / (toMs - fromMs).toFloat()).coerceIn(0f, 1f)
+        ((t * ANIM_MS - fromMs) / (toMs - fromMs).toFloat()).coerceIn(0f, 1f)
 
-    /** 0 → 200ms：轨道整体淡入。 */
-    fun ring(t: Float): Float = seg(t, 0, 200)
+    /** 0 → 110ms：轨道整体淡入。 */
+    fun ring(t: Float): Float = seg(t, 0, 110)
 
     /**
-     * 80 → 980ms：进度弧扫过 300°。
+     * 40 → 300ms：进度弧扫过 300°。
      *
-     * easeOutQuint：起步快、收尾长尾，看起来像「猛地转过去然后稳稳卡住」。
-     * 换掉原来的 cubic-bezier 是因为这里只需要一个纯函数，方便逐端断言。
+     * easeOutQuint：起步快、收尾长尾，300ms 也能看出「猛地转过去然后卡住」。
      */
     fun sweep(t: Float): Float {
-        val inv = 1f - seg(t, 80, 980)
+        val inv = 1f - seg(t, 40, 300)
         return 1f - inv * inv * inv * inv * inv
     }
 
-    /** 320 → 880ms：字标浮现。 */
-    fun word(t: Float): Float = seg(t, 320, 880)
+    /** 100 → 280ms：字标浮现。 */
+    fun word(t: Float): Float = seg(t, 100, 280)
 }
 
 private val RING_SIZE = 168.dp
@@ -96,11 +109,14 @@ private val dashEffect: PathEffect by lazy {
  * 任意位置轻触可立刻跳过。
  */
 @Composable
-fun SplashOverlay(onFinish: () -> Unit) {
+fun SplashOverlay(contentReady: Boolean, onFinish: () -> Unit) {
     val scope = rememberCoroutineScope()
     val finished = remember { mutableStateOf(false) }
     val progress = remember { Animatable(0f) }
     val out = remember { Animatable(1f) }
+
+    // 参数是 Boolean，闭包里捕获的是启动那一刻的值。必须经 State 转一手才能被观察。
+    val ready by rememberUpdatedState(contentReady)
 
     val ctx = LocalContext.current
     val version = remember(ctx) {
@@ -120,8 +136,17 @@ fun SplashOverlay(onFinish: () -> Unit) {
 
     LaunchedEffect(Unit) {
         // 线性推进，让 SplashTimeline 里的毫秒区间和真实时间一一对应
-        launch { progress.animateTo(1f, tween(SplashTimeline.TOTAL_MS, easing = LinearEasing)) }
-        delay(SplashTimeline.TOTAL_MS.toLong())
+        progress.animateTo(1f, tween(SplashTimeline.ANIM_MS, easing = LinearEasing))
+
+        // 到这里画面已经静止。主界面此时才由 MainActivity 挂载，
+        // 组合占住主线程的几百毫秒落在这段静止期里，看不出来。
+        withTimeoutOrNull(SplashTimeline.MAX_WAIT_MS.toLong()) {
+            snapshotFlow { ready }.first { it }
+        }
+
+        // 布局完成到真正上屏还差一两帧，等过去再淡出，避免露出未绘制的一帧
+        repeat(3) { withFrameNanos { } }
+
         out.animateTo(0f, tween(SplashTimeline.OUT_MS))
         if (!finished.value) {
             finished.value = true

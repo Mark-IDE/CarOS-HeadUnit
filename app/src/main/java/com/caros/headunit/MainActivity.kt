@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.core.content.ContextCompat
@@ -28,6 +29,7 @@ import com.caros.headunit.data.lyrics.LyricsRepository
 import com.caros.headunit.ui.CarOsApp
 import com.caros.headunit.ui.VehicleViewModel
 import com.caros.headunit.ui.screens.SplashOverlay
+import com.caros.headunit.ui.screens.SplashTimeline
 import com.caros.headunit.ui.theme.CarOSTheme
 import com.zyfzsi.ninebotdash.ble.AndroidBleTransport
 import kotlinx.coroutines.delay
@@ -68,28 +70,37 @@ class MainActivity : ComponentActivity() {
             ) {
                 CarOSTheme {
                     var showSplash by remember { mutableStateOf(true) }
-                    // 主界面的首次组合（含读取偏好、建列表）会占住主线程几十到上百毫秒。
-                    // 放在第 0 帧会和动画首帧撞在一起，表现为「点开图标先僵一下」。
-                    // 推迟 240ms：那会儿圆环已经在扫，卡顿被动作盖住，观感明显好于开头一顿。
                     var mountContent by remember { mutableStateOf(false) }
+                    // 布局完成 ≠ 已上屏，中间还差一两帧绘制。用它告诉启动页「可以淡出了」。
+                    var contentReady by remember { mutableStateOf(false) }
                     LaunchedEffect(Unit) {
-                        delay(240)
+                        // 主界面首次组合（建导航、读偏好、初始化列表）要占住主线程几百毫秒。
+                        // 挂在动画中间就是「圆环扫到一半突然钉住」。等 300ms 动画播完再挂，
+                        // 那几百毫秒落在静止的启动页上，用户只会觉得「启动页停了一下」。
+                        delay(SplashTimeline.ANIM_MS + 40L)
                         mountContent = true
                     }
                     Box(Modifier.fillMaxSize()) {
                         if (mountContent) {
-                            CarOsApp(
-                                vm = vm,
-                                onRequestPermissions = { requestRuntimePermissions() },
-                                uiScale = uiScale,
-                                onScaleChange = { newScale ->
-                                    uiScale = newScale
-                                    UiPrefs.saveScale(this@MainActivity, newScale)
-                                },
-                            )
+                            Box(
+                                Modifier
+                                    .fillMaxSize()
+                                    .onGloballyPositioned { contentReady = true },
+                            ) {
+                                CarOsApp(
+                                    vm = vm,
+                                    onRequestPermissions = { requestRuntimePermissions() },
+                                    uiScale = uiScale,
+                                    onScaleChange = { newScale ->
+                                        uiScale = newScale
+                                        UiPrefs.saveScale(this@MainActivity, newScale)
+                                    },
+                                )
+                            }
                         }
                         if (showSplash) {
                             SplashOverlay(
+                                contentReady = contentReady,
                                 onFinish = {
                                     showSplash = false
                                     if (pendingPermissionRequest) {

@@ -10,10 +10,23 @@ import org.junit.Test
  *
  * 上一版卡顿的一个隐性原因是四个 Animatable 各跑各的，节奏靠眼睛对。
  * 现在是一条进度上的纯函数，端点可以直接钉死，改参数也不会悄悄错位。
+ *
+ * 另外钉两件「不能被改回去」的事：动画必须短于主界面组合耗时，
+ * 否则圆环又会被钉在半路。
  */
 class SplashTimelineTest {
 
     private val eps = 0.001f
+
+    private fun firstFull(f: (Float) -> Float): Float {
+        var i = 0
+        while (i <= 1000) {
+            val t = i / 1000f
+            if (f(t) >= 0.999f) return t
+            i++
+        }
+        return 1f
+    }
 
     @Test
     fun `进度为零时什么都没开始`() {
@@ -51,36 +64,48 @@ class SplashTimelineTest {
     }
 
     @Test
-    fun `轨道先亮 弧后扫 字最后浮`() {
-        // 200ms 处：轨道已满，弧才刚起步，字还没出现
-        val t200 = 200f / SplashTimeline.TOTAL_MS
-        assertEquals(1f, SplashTimeline.ring(t200), eps)
-        assertTrue(SplashTimeline.sweep(t200) > 0f)
-        assertEquals(0f, SplashTimeline.word(t200), eps)
+    fun `轨道先亮 弧先动 字最后浮`() {
+        // 100ms：轨道已经亮了大半，字还没出现
+        val t100 = 100f / SplashTimeline.ANIM_MS
+        assertTrue(SplashTimeline.ring(t100) > 0.5f)
+        assertEquals(0f, SplashTimeline.word(t100), eps)
 
-        // 500ms 处：弧过半，字在浮
-        val t500 = 500f / SplashTimeline.TOTAL_MS
-        assertTrue("500ms 弧应过半", SplashTimeline.sweep(t500) > 0.5f)
-        assertTrue("500ms 字应已出现", SplashTimeline.word(t500) > 0f)
+        // 180ms：字开始浮，弧已经走过大半
+        val t180 = 180f / SplashTimeline.ANIM_MS
+        assertTrue("180ms 字应已开始浮现", SplashTimeline.word(t180) > 0f)
+        assertTrue("180ms 弧应已过大半", SplashTimeline.sweep(t180) > 0.6f)
 
-        // 980ms 处：弧扫完，字也快满
-        val t980 = 980f / SplashTimeline.TOTAL_MS
-        assertEquals(1f, SplashTimeline.sweep(t980), eps)
-        assertTrue("980ms 字应接近满值", SplashTimeline.word(t980) > 0.95f)
+        // 轨道只负责淡入，一定最早结束
+        assertTrue(
+            "轨道应最先结束",
+            firstFull(SplashTimeline::ring) < firstFull(SplashTimeline::word),
+        )
     }
 
     @Test
     fun `弧的缓动是前快后慢`() {
         // 前 1/4 时间走过的角度，应当明显多于后 1/4
-        val quarter = (980 - 80) / 4
-        val first = SplashTimeline.sweep((80 + quarter).toFloat() / SplashTimeline.TOTAL_MS)
-        val last = 1f - SplashTimeline.sweep((980 - quarter).toFloat() / SplashTimeline.TOTAL_MS)
+        val from = 40f
+        val to = 300f
+        val quarter = (to - from) / 4f
+        val first = SplashTimeline.sweep((from + quarter) / SplashTimeline.ANIM_MS)
+        val last = 1f - SplashTimeline.sweep((to - quarter) / SplashTimeline.ANIM_MS)
         assertTrue("首段 $first 应大于末段 $last", first > last)
     }
 
     @Test
-    fun `总时长控制在一点二秒内`() {
-        // 上车就要走，超过 1.2 秒的启动画面是在耽误人
-        assertTrue(SplashTimeline.TOTAL_MS + SplashTimeline.OUT_MS <= 1400)
+    fun `动画必须短到组合开始前结束`() {
+        // 300ms 这个上限来自真机现象：主界面首次组合要几百毫秒，
+        // 动画一旦盖住这段时间，圆环就会被钉在半路。改长之前先想清楚这一点。
+        assertTrue(
+            "动画 ${SplashTimeline.ANIM_MS}ms 太长，会与主界面组合重叠",
+            SplashTimeline.ANIM_MS <= 320,
+        )
+        assertTrue("淡出 ${SplashTimeline.OUT_MS}ms 太长", SplashTimeline.OUT_MS <= 260)
+    }
+
+    @Test
+    fun `有等待上限 不会对着 logo 干等`() {
+        assertTrue(SplashTimeline.MAX_WAIT_MS in 1_000..4_000)
     }
 }
