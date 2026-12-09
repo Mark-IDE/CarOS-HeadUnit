@@ -1,0 +1,27 @@
+{
+  "schema": "caros.dashboard",
+  "schemaVersion": 1,
+  "id": "caros.minimal",
+  "name": "极简数字",
+  "author": "CarOS",
+  "version": "1.0.0",
+  "description": "超大字号车速，弱化装饰，白天强光下也能一眼读清。",
+  "theme": {
+    "bg": "#050608",
+    "card": "#0C0F14",
+    "accent": "#7CFFB2",
+    "text": "#FFFFFF",
+    "muted": "#7C8794"
+  },
+  "grid": { "cols": 12, "rows": 6 },
+  "widgets": [
+    { "type": "text", "x": 0, "y": 0, "w": 4, "h": 1, "text": "CAROS", "accent": "#7CFFB2" },
+    { "type": "status", "x": 8, "y": 0, "w": 4, "h": 1 },
+    { "type": "speed", "x": 0, "y": 1, "w": 7, "h": 4, "style": "plain", "max": 80, "label": "车速" },
+    { "type": "metric", "x": 7, "y": 1, "w": 5, "h": 2, "field": "battery", "label": "电量" },
+    { "type": "bar", "x": 7, "y": 3, "w": 5, "h": 1, "field": "battery", "label": "电量" },
+    { "type": "metric", "x": 7, "y": 4, "w": 5, "h": 2, "field": "range", "label": "续航" },
+    { "type": "clock", "x": 0, "y": 5, "w": 4, "h": 1 },
+    { "type": "text", "x": 4, "y": 5, "w": 3, "h": 1, "text": "READY", "accent": "#7CFFB2" }
+  ]
+}

@@ -1,0 +1,31 @@
+{
+  "schema": "caros.dashboard",
+  "schemaVersion": 1,
+  "id": "caros.terminal",
+  "name": "终端监控",
+  "author": "CarOS",
+  "version": "1.0.0",
+  "description": "极客风全量遥测：电压、转速、温度、里程一屏铺开，适合调试与长测。",
+  "theme": {
+    "bg": "#060A06",
+    "card": "#0B120C",
+    "accent": "#22C55E",
+    "text": "#D7FFE3",
+    "muted": "#6B8F75"
+  },
+  "grid": { "cols": 12, "rows": 6 },
+  "widgets": [
+    { "type": "text", "x": 0, "y": 0, "w": 6, "h": 1, "text": "CAROS // TELEMETRY" },
+    { "type": "clock", "x": 6, "y": 0, "w": 6, "h": 1, "align": "right" },
+    { "type": "metric", "x": 0, "y": 1, "w": 3, "h": 2, "field": "speed", "label": "车速" },
+    { "type": "metric", "x": 3, "y": 1, "w": 3, "h": 2, "field": "battery", "label": "电量" },
+    { "type": "metric", "x": 6, "y": 1, "w": 3, "h": 2, "field": "voltage", "label": "电压" },
+    { "type": "metric", "x": 9, "y": 1, "w": 3, "h": 2, "field": "power", "label": "功率" },
+    { "type": "bar", "x": 0, "y": 3, "w": 6, "h": 1, "field": "battery", "label": "电量" },
+    { "type": "bar", "x": 6, "y": 3, "w": 6, "h": 1, "field": "trip", "label": "单次里程", "max": 50 },
+    { "type": "metric", "x": 0, "y": 4, "w": 3, "h": 2, "field": "odometer", "label": "总里程" },
+    { "type": "metric", "x": 3, "y": 4, "w": 3, "h": 2, "field": "rpm", "label": "电机转速" },
+    { "type": "metric", "x": 6, "y": 4, "w": 3, "h": 2, "field": "motorTemp", "label": "电机温度" },
+    { "type": "metric", "x": 9, "y": 4, "w": 3, "h": 2, "field": "runTime", "label": "骑行时长" }
+  ]
+}

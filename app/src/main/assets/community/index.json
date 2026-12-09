@@ -1,0 +1,48 @@
+{
+  "schema": "caros.dashboard.index",
+  "schemaVersion": 1,
+  "updated": "2026-12-07",
+  "packs": [
+    {
+      "id": "community.neon",
+      "name": "霓虹脉冲",
+      "author": "CarOS 示例社区",
+      "version": "1.1.0",
+      "description": "玫红霓虹配色，大环车速 + 电量条，夜景城市通勤风格。",
+      "downloadUrl": "asset://community/neon.carosdash",
+      "accent": "#FF4FD8",
+      "tags": [
+        "夜景",
+        "圆形表",
+        "高对比"
+      ]
+    },
+    {
+      "id": "community.eco",
+      "name": "省电巡航",
+      "author": "CarOS 示例社区",
+      "version": "1.2.0",
+      "description": "把续航和电量放到最大，弱化速度，适合规划补能的长距离骑行。",
+      "downloadUrl": "asset://community/eco.carosdash",
+      "accent": "#4ADE80",
+      "tags": [
+        "续航优先",
+        "极简"
+      ]
+    },
+    {
+      "id": "community.ink",
+      "name": "墨线",
+      "author": "CarOS 示例社区",
+      "version": "1.0.3",
+      "description": "黑白留白，只有车速、电量、续航与时间，白天强光下对比度最高。",
+      "downloadUrl": "asset://community/ink.carosdash",
+      "accent": "#F5F5F7",
+      "tags": [
+        "黑白",
+        "强光",
+        "极简"
+      ]
+    }
+  ]
+}

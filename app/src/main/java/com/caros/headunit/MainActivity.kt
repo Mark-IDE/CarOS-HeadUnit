@@ -1,0 +1,111 @@
+package com.caros.headunit
+
+import android.Manifest
+import android.os.Build
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
+import com.caros.headunit.data.UiPrefs
+import com.caros.headunit.data.lyrics.LyricsRepository
+import com.caros.headunit.ui.CarOsApp
+import com.caros.headunit.ui.VehicleViewModel
+import com.caros.headunit.ui.theme.CarOSTheme
+import com.zyfzsi.ninebotdash.ble.AndroidBleTransport
+
+class MainActivity : ComponentActivity() {
+
+    private val vm: VehicleViewModel by viewModels()
+
+    /** 全局界面缩放，持久化在 UiPrefs；车机屏幕固定，用它保证一屏放下。 */
+    private var uiScale by mutableStateOf(0.9f)
+
+    private val permissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        // 授权结果返回后刷新一次车辆状态
+        vm.refreshCredentialState()
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        // 车机不需要系统状态栏/导航栏：全屏沉浸，从屏幕边缘上滑可临时唤出。
+        hideSystemBars()
+        uiScale = UiPrefs.loadScale(this)
+        LyricsRepository.init(this)
+
+        setContent {
+            val base = LocalDensity.current
+            // 缩放的是 density 本身：可用 dp 空间与所有元素同步变化，等同于整体缩放界面。
+            CompositionLocalProvider(
+                LocalDensity provides Density(
+                    density = base.density * uiScale,
+                    fontScale = base.fontScale,
+                )
+            ) {
+                CarOSTheme {
+                    CarOsApp(
+                        vm = vm,
+                        onRequestPermissions = { requestRuntimePermissions() },
+                        uiScale = uiScale,
+                        onScaleChange = { newScale ->
+                            uiScale = newScale
+                            UiPrefs.saveScale(this, newScale)
+                        },
+                    )
+                }
+            }
+        }
+
+        // 首次进入主动申请必要权限
+        if (!hasAllBlePermissions()) {
+            requestRuntimePermissions()
+        }
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // 部分车机会在失焦/返回后把状态栏放回来，重新隐藏一次。
+        if (hasFocus) hideSystemBars()
+    }
+
+    /** 隐藏状态栏与导航栏；上滑可临时显示，几秒后自动收起。 */
+    private fun hideSystemBars() {
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private fun hasAllBlePermissions(): Boolean = AndroidBleTransport.requiredPermissions().all {
+        ContextCompat.checkSelfPermission(this, it) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestRuntimePermissions() {
+        val perms = buildList {
+            addAll(AndroidBleTransport.requiredPermissions())
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                add(Manifest.permission.READ_MEDIA_AUDIO)
+                // 投屏页要读车机热点 SSID 并应用内拉起选网
+                add(Manifest.permission.NEARBY_WIFI_DEVICES)
+            } else {
+                add(Manifest.permission.READ_EXTERNAL_STORAGE)
+            }
+        }.distinct().toTypedArray()
+        permissionLauncher.launch(perms)
+    }
+}

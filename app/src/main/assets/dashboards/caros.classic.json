@@ -1,0 +1,28 @@
+{
+  "schema": "caros.dashboard",
+  "schemaVersion": 1,
+  "id": "caros.classic",
+  "name": "经典座舱",
+  "author": "CarOS",
+  "version": "1.0.0",
+  "description": "左环右表：车速环 + 电量续航 + 时间与连接状态，信息密度均衡。",
+  "theme": {
+    "bg": "#080B12",
+    "card": "#111725",
+    "accent": "#00E5FF",
+    "text": "#EAF2FF",
+    "muted": "#8FA3BF"
+  },
+  "grid": { "cols": 12, "rows": 6 },
+  "widgets": [
+    { "type": "speed", "x": 0, "y": 0, "w": 5, "h": 4, "style": "ring", "max": 60, "label": "车速" },
+    { "type": "metric", "x": 5, "y": 0, "w": 3, "h": 2, "field": "battery", "label": "电量" },
+    { "type": "metric", "x": 8, "y": 0, "w": 4, "h": 2, "field": "range", "label": "续航" },
+    { "type": "bar", "x": 5, "y": 2, "w": 4, "h": 1, "field": "battery", "label": "电量" },
+    { "type": "metric", "x": 9, "y": 2, "w": 3, "h": 1, "field": "power", "label": "功率" },
+    { "type": "metric", "x": 0, "y": 4, "w": 3, "h": 2, "field": "trip", "label": "单次里程" },
+    { "type": "metric", "x": 3, "y": 4, "w": 3, "h": 2, "field": "odometer", "label": "总里程" },
+    { "type": "clock", "x": 6, "y": 4, "w": 3, "h": 2 },
+    { "type": "status", "x": 9, "y": 4, "w": 3, "h": 2 }
+  ]
+}

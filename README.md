@@ -1,0 +1,96 @@
+# CarOS · 九号车机仪表盘
+
+原生 Android 车机应用（Kotlin + Jetpack Compose），**只复用 NinebotDash（上游开源项目）的 BLE 协议栈与仪表盘渲染层，界面全部自研**。
+
+面向九号（Segway-Ninebot）电动车仪表屏场景，可运行在车机、平板或普通手机上横屏使用。
+
+`v1.21.0` · `versionCode 26` · Kotlin 2.x · Compose · GPL-3.0
+
+---
+
+## 现在能做什么
+
+| 能力 | 状态 |
+|---|---|
+| BLE 连接九号车辆、实时遥测（速度 / 电量 / 里程 / 温度 / 档位） | ✅ 真机可用 |
+| 自绘仪表盘渲染，9 套主题，支持 `.carosdash` 自定义包 | ✅ 真机可用 |
+| 848×480 / 1024×600 等分辨率自适应，宽屏双列布局 | ✅ 可用 |
+| 骑行记录、轨迹、功率曲线、电池明细 | ✅ 可用 |
+| BLE 投屏指令（`0x23:0x71`）让仪表进入接收态 | ✅ 真机可用 |
+| 视频帧投送到车机（H.264 + RTP/UDP，含 JPEG / KCP 协议层） | ⚠️ 协议栈完整，实机未打通 |
+
+## 明确做不到的
+
+这些不是"待优化"，是当前方案的边界，写在这里免得你白折腾：
+
+- **读不出车机热点密码**。`0x23` 特征只接受 3 个子命令（读寄存器 / 写寄存器 / 投屏开关），协议里没有回传 SSID 或 passphrase 的通道。
+- **没有 Wi-Fi 密码破解**。WPA2 需要网卡监听模式抓四次握手包，Android 不开放该能力。App 里做的是"按出厂值顺序试连"（`12345678` 等 12 个候选），赌的是密码没被改过。
+- **换电电池 BMS 未解析**。`0x8900` 私有服务无公开文档，出厂态全 `FF`，需先完成握手才能读电量。
+
+## 编译
+
+需要 JDK 17 与 Android SDK 35：
+
+```bash
+export JAVA_HOME=/path/to/jdk17
+export ANDROID_HOME=/path/to/android-sdk
+
+./gradlew assembleDebug          # 产物 app/build/outputs/apk/debug/app-debug.apk
+./gradlew testDebugUnitTest      # 79 个单元测试
+```
+
+没有 `local.properties` 也能构建，SDK 路径走环境变量即可。
+
+## 工程结构
+
+```
+app/                            应用层
+  src/main/java/com/caros/headunit/
+    ui/screens/                 各页面（投屏设置页 CastScreen 为最大单文件）
+    ui/cast/                    投屏子系统，8 个文件
+      CastConfig.kt             目标屏规格与偏好持久化
+      CastNetwork.kt            网络状态、热点扫描、心跳探测
+      WifiDirectLink.kt         Wi-Fi Direct 建组（组长让给车机）
+      H264Encoder.kt            MediaCodec 编码，AVCC → Annex-B
+      NinebotCastSession.kt     三线程：渲染 / 网络 / 心跳
+      DashKeys.kt               出厂口令候选表
+      DashKeyProbe.kt           逐个试连
+      AutoConnect.kt            一键连五步编排
+    ui/                         Compose 主题、组件、ViewModel
+    ble/                        BLE 桥接层
+  src/main/assets/dashboards/   4 套内置仪表盘
+core/                           上游 NinebotDash 核心（只读复用）
+  ble/                          BLE 协议、特征读写、状态机
+  stream/                       投屏协议全栈：RTP / JPEG / KCP / PXC
+  render/                       仪表盘渲染引擎
+```
+
+`app` 依赖 `core`，反向没有依赖。
+
+## 投屏链路
+
+```
+仪表盘渲染 (LegacyDashboard.renderFrame, 离屏 Bitmap)
+    → MediaCodec H.264 (Surface 输入)
+    → AVCC 转 Annex-B
+    → NinebotPacketizer: 1380 字节 NAL 分片 + 20 字节心跳
+    → UDP 5012 推流 / 5013 心跳
+    → 车机 (默认 192.168.1.1)
+```
+
+同时在 BLE 侧下发 `0x23 / 0x71 / 0x01` 让仪表进入接收态——不发这条，画面推过去没人接。
+
+848×480 是上游主题的原生坐标系，渲染 1:1 无缩放。
+
+## 已知限制
+
+- **投屏未在真机打通**：卡在网络层（热点密码未知 / Wi-Fi Direct 建组返回 `ERROR`），协议层代码完整但缺一次成功验证。
+- **P2P 组长能力未验证**：部分固件不做 Group Owner，需实际设备确认。
+- **`WifiNetworkSpecifier` 逐次试连**在部分 ROM 上会被系统退避限流。
+- 7 寸 KCP 与极核 PXC 两种屏只实现了协议层，UI 未接。
+
+## 许可
+
+GPL-3.0，与上游 NinebotDash 一致。修改说明见 [`NOTICE-CarOS-修改声明.md`](NOTICE-CarOS-修改声明.md)。
+
+本项目仅供个人车辆自用与学习研究，与九号公司无关，未获其授权或背书。请勿用于商业用途或他人车辆。
