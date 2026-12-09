@@ -6,9 +6,20 @@
 
 `v1.21.0` · `versionCode 26` · Kotlin 2.x · Compose · GPL-3.0
 
-> **[⬇ 下载安装包 APK](https://github.com/Mark-IDE/CarOS-HeadUnit/releases/latest)** · 调试签名，Android 8.0+
+> **[⬇ 下载安装包 APK / 完整工程包](https://github.com/Mark-IDE/CarOS-HeadUnit/releases/latest)** · 调试签名，Android 8.0+
 
 ---
+
+## 下载
+
+两种包，按需取，都在 [Releases](https://github.com/Mark-IDE/CarOS-HeadUnit/releases/latest) 页面：
+
+| 文件 | 大小 | 内容 |
+|---|---|---|
+| **CarOS-v1.21.0.apk** | 18.5 MB | **安装包**。调试签名，Android 8.0+，与官方 App 签名不同可共存，不覆盖安装 |
+| **CarOS-v1.21.0-full-project.zip** | 29 MB | **完整工程**。全部源码 + 97 张界面预览图 + 5 份文档 + 同版本 APK，解压后 `./gradlew assembleDebug` 直接可编译（已实测通过） |
+
+只要代码、不要预览图和 APK 的话，`git clone` 本仓库即可，体积 1.3 MB。
 
 ## 现在能做什么
 
