@@ -512,7 +512,7 @@ Thread.setDefaultUncaughtExceptionHandler { t, e ->
 
 ## 十、测试
 
-**239 例，0 失败**（`gradle :app:testDebugUnitTest :core:test`）：app 105 例 + core 134 例。
+**240 例，0 失败**（`gradle :app:testDebugUnitTest :core:test`）：app 106 例 + core 134 例。
 
 | 测试类 | 覆盖 |
 |---|---|
