@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ChevronRight
@@ -64,6 +65,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.caros.headunit.BuildConfig
 import com.caros.headunit.data.BleKeyExportPayload
 import com.caros.headunit.data.UiPrefs
+import com.caros.headunit.log.RunLog
 import com.caros.headunit.media.NeteaseMusic
 import com.caros.headunit.data.rides.Badge
 import com.caros.headunit.ui.VehicleViewModel
@@ -81,10 +83,12 @@ fun SettingsScreen(
     uiScale: Float,
     onScaleChange: (Float) -> Unit,
     onOpenCast: () -> Unit = {},
+    onOpenLogs: () -> Unit = {},
 ) {
     val hasPerm = vm.hasBlePermissions()
     val hasSaved by vm.hasSavedCredential.collectAsStateWithLifecycle()
     val credInfo by vm.credentialInfo.collectAsStateWithLifecycle()
+    val lastCrash by RunLog.lastCrash.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
 
     val rides by vm.rides.collectAsStateWithLifecycle()
@@ -370,6 +374,35 @@ fun SettingsScreen(
                             )
                         }
                     }
+                }
+            }
+
+            // 运行日志：闪退自动留证，复制出来就能反馈
+            CarCard(Modifier.fillMaxWidth().clickable { onOpenLogs() }, padding = 10) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Box(
+                        Modifier.size(30.dp).clip(CircleShape).background(
+                            (if (lastCrash != null) CarColors.Danger else CarColors.TextTertiary).copy(alpha = 0.14f)
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            Icons.Filled.BugReport, null,
+                            tint = if (lastCrash != null) CarColors.Danger else CarColors.TextSecondary,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Text("运行日志", color = CarColors.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            if (lastCrash != null) StatusPill("上次异常退出", CarColors.Danger)
+                        }
+                        Text(
+                            if (lastCrash != null) "点开看崩溃堆栈 · 一键复制反馈" else "闪退与卡顿自动记录 · 可复制反馈",
+                            color = CarColors.TextTertiary, fontSize = 9.sp, maxLines = 1,
+                        )
+                    }
+                    Icon(Icons.Filled.ChevronRight, null, tint = CarColors.TextTertiary, modifier = Modifier.size(16.dp))
                 }
             }
         }

@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BatteryFull
 import androidx.compose.material.icons.filled.BluetoothConnected
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.EmojiEvents
@@ -41,6 +42,7 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.filled.WbCloudy
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -64,12 +66,14 @@ import com.caros.headunit.ui.screens.CastScreen
 import com.caros.headunit.ui.screens.DashboardScreen
 import com.caros.headunit.ui.screens.HomeScreen
 import com.caros.headunit.ui.screens.LegacyDashboardScreen
+import com.caros.headunit.ui.screens.LogScreen
 import com.caros.headunit.ui.screens.MusicScreen
 import com.caros.headunit.ui.screens.RidesScreen
 import com.caros.headunit.ui.screens.SettingsScreen
 import com.caros.headunit.ui.screens.VehicleScreen
 import com.caros.headunit.ui.screens.WeatherScreen
 import com.caros.headunit.data.rides.Badge
+import com.caros.headunit.log.RunLog
 import com.caros.headunit.ui.theme.CarColors
 import com.zyfzsi.ninebotdash.core.ble.NinebotBLEConnectionState
 import kotlinx.coroutines.delay
@@ -94,11 +98,15 @@ enum class CarDestination(val label: String, val icon: ImageVector) {
      * 左栏那七个入口是硬上限，480dp 高的屏再多一个就会把「设置」挤出屏幕。
      */
     CAST("投屏", Icons.Filled.Cast),
+
+    /** 运行日志：二级页，从设置进；闪退后入口会亮红点。 */
+    LOGS("日志", Icons.Filled.BugReport),
 }
 
 /** 左栏实际展示的入口（排除二级页）。 */
-private val RailDestinations =
-    CarDestination.entries.filterNot { it == CarDestination.RIDES || it == CarDestination.CAST }
+private val RailDestinations = CarDestination.entries.filterNot {
+    it == CarDestination.RIDES || it == CarDestination.CAST || it == CarDestination.LOGS
+}
 
 /** 导航栏宽度。全屏时整条滑出，这 78dp 全部还给仪表。 */
 private val RailWidth = 78.dp
@@ -126,6 +134,17 @@ fun CarOsApp(
     // 新解锁的徽章：全局横幅，3.6 秒后自己收。一次只显示一枚，排队来。
     val newBadges by vm.newBadges.collectAsStateWithLifecycle()
     val toast = newBadges.firstOrNull()
+
+    // 上次崩溃退出：进主界面先顶一条红色横幅。20 秒后自动收，
+    // 不收的话它会一直压在仪表盘上——但设置页的红点会一直留着。
+    val lastCrash by RunLog.lastCrash.collectAsStateWithLifecycle()
+    var crashBanner by remember { mutableStateOf(true) }
+    LaunchedEffect(lastCrash) {
+        if (lastCrash != null) {
+            delay(20_000)
+            crashBanner = false
+        }
+    }
     LaunchedEffect(toast) {
         val b = toast ?: return@LaunchedEffect
         delay(3_600)
@@ -182,6 +201,7 @@ fun CarOsApp(
                 uiScale = uiScale,
                 onScaleChange = onScaleChange,
                 onOpenCast = { dest = CarDestination.CAST },
+                onOpenLogs = { dest = CarDestination.LOGS },
             )
             CarDestination.RIDES -> RidesScreen(
                 vm = vm,
@@ -191,6 +211,7 @@ fun CarOsApp(
                 vm = vm,
                 onBack = { dest = CarDestination.SETTINGS },
             )
+            CarDestination.LOGS -> LogScreen(onBack = { dest = CarDestination.SETTINGS })
         }
     }
 
@@ -201,6 +222,54 @@ fun CarOsApp(
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
         ) {
             toast?.let { BadgeToast(it) }
+        }
+
+        AnimatedVisibility(
+            visible = lastCrash != null && crashBanner && toast == null,
+            enter = slideInVertically(animationSpec = tween(240), initialOffsetY = { -it }) + fadeIn(tween(160)),
+            exit = slideOutVertically(animationSpec = tween(200), targetOffsetY = { -it }) + fadeOut(tween(140)),
+            modifier = Modifier.align(Alignment.TopCenter).padding(top = 10.dp),
+        ) {
+            CrashBanner(
+                type = lastCrash?.type?.substringAfterLast('.') ?: "",
+                onOpen = {
+                    dest = CarDestination.LOGS
+                    crashBanner = false
+                },
+                onDismiss = { crashBanner = false },
+            )
+        }
+    }
+}
+
+/** 上次异常退出的顶部横幅。 */
+@Composable
+private fun CrashBanner(type: String, onOpen: () -> Unit, onDismiss: () -> Unit) {
+    Row(
+        Modifier
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF2A1114))
+            .border(1.dp, CarColors.Danger.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(9.dp),
+    ) {
+        Icon(Icons.Filled.Warning, null, tint = CarColors.Danger, modifier = Modifier.size(18.dp))
+        Column {
+            Text("上次运行异常退出", color = CarColors.TextPrimary, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
+            Text(
+                type.ifBlank { "已记录日志" } + " · 日志已保存，可复制反馈",
+                color = CarColors.TextSecondary, fontSize = 9.5.sp,
+            )
+        }
+        Box(
+            Modifier.clip(RoundedCornerShape(8.dp))
+                .background(CarColors.Danger.copy(alpha = 0.2f))
+                .clickable(onClick = onOpen)
+                .padding(horizontal = 10.dp, vertical = 5.dp),
+        ) { Text("查看日志", color = CarColors.Danger, fontSize = 10.5.sp, fontWeight = FontWeight.SemiBold) }
+        Box(Modifier.clickable(onClick = onDismiss).padding(horizontal = 4.dp, vertical = 2.dp)) {
+            Text("×", color = CarColors.TextTertiary, fontSize = 15.sp)
         }
     }
 }

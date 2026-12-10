@@ -23,6 +23,7 @@ import com.caros.headunit.data.rides.RideRecord
 import com.caros.headunit.data.rides.RideRecorder
 import com.caros.headunit.data.rides.RideStore
 import com.caros.headunit.data.rides.RideSummary
+import com.caros.headunit.log.RunLog
 import com.zyfzsi.ninebotdash.ble.AndroidBleTransport
 import com.zyfzsi.ninebotdash.ble.AndroidKeystoreCredentialStore
 import com.zyfzsi.ninebotdash.core.bms.BMSConnectionState
@@ -152,8 +153,17 @@ class VehicleViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         bridge.onDevicesChanged = { list -> _devices.value = list }
-        bridge.onConnectionChanged = { st -> _connection.value = st }
-        bridge.onPairingChanged = { st -> _pairing.value = st }
+        bridge.onConnectionChanged = { st ->
+            if (st != _connection.value) {
+                // 连接状态变化是排查「连不上」的第一现场，必须进日志
+                RunLog.i("BLE", "连接状态 ${describe(_connection.value)} → ${describe(st)}")
+            }
+            _connection.value = st
+        }
+        bridge.onPairingChanged = { st ->
+            if (st != _pairing.value) RunLog.i("BLE", "配对状态 ${describe(st)}")
+            _pairing.value = st
+        }
         bridge.onTelemetry = { t -> _telemetry.value = t }
         bridge.onPairingSucceeded = { creds ->
             CarNinebotBridge.savePairedCredentials(getApplication(), creds)
@@ -384,6 +394,17 @@ class VehicleViewModel(app: Application) : AndroidViewModel(app) {
         val line = msg.trim()
         if (line.isEmpty()) return
         _log.value = (_log.value + line).takeLast(40)
+        // 车辆页那 40 条只在界面上滚动，进程一死就没了；同步落一份到运行日志，
+        // 用户反馈「连不上」时才有上下文。
+        RunLog.i("车辆", line)
+    }
+
+    /** 状态类名太啰嗦，日志里只留可读的部分。 */
+    private fun describe(st: Any?): String = when (st) {
+        null -> "null"
+        is NinebotBLEConnectionState -> st::class.simpleName ?: st.toString()
+        is NinebotBLEPairingState -> st::class.simpleName ?: st.toString()
+        else -> st.toString()
     }
 
     fun hasBlePermissions(): Boolean = bridge.hasPermissions()

@@ -1,5 +1,6 @@
 package com.caros.headunit.ui.cast
 
+import com.caros.headunit.log.RunLog
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -154,6 +155,8 @@ class NinebotCastSession(
     }
 
     private fun fail(message: String) {
+        // 投屏失败是用户最常来问的问题，失败原因必须落日志
+        RunLog.e("投屏", message)
         running.set(false)
         runCatching { encoder?.stop() }
         encoder = null
@@ -367,6 +370,7 @@ class NinebotCastSession(
                 droppedFrames.incrementAndGet()
                 if (running.get()) {
                     // 单帧渲染失败不能把整条投屏带停：主题偶尔会在极端尺寸下抛异常
+                    RunLog.w("投屏", "渲染异常：${t.javaClass.simpleName}: ${t.message ?: ""}")
                     _stats.value = _stats.value.copy(message = "渲染异常：${t.javaClass.simpleName}")
                     runCatching { Thread.sleep(50L) }
                 } else {

@@ -26,6 +26,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import com.caros.headunit.data.UiPrefs
+import com.caros.headunit.log.RunLog
 import com.caros.headunit.data.lyrics.LyricsRepository
 import com.caros.headunit.ui.CarOsApp
 import com.caros.headunit.ui.VehicleViewModel
@@ -53,8 +54,14 @@ class MainActivity : ComponentActivity() {
 
     private val permissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {
+    ) { result ->
         // 授权结果返回后刷新一次车辆状态
+        val denied = result.filterValues { !it }.keys
+        RunLog.i(
+            "APP",
+            if (denied.isEmpty()) "权限已全部授予（${result.size} 项）"
+            else "权限被拒：${denied.joinToString { it.substringAfterLast('.') }}",
+        )
         vm.refreshCredentialState()
     }
 
@@ -108,6 +115,7 @@ class MainActivity : ComponentActivity() {
                                     onScaleChange = { newScale ->
                                         uiScale = newScale
                                         UiPrefs.saveScale(this@MainActivity, newScale)
+                                        RunLog.i("界面", "缩放调整为 ${(newScale * 100).toInt()}%")
                                     },
                                 )
                             }
@@ -132,6 +140,7 @@ class MainActivity : ComponentActivity() {
 
         // 首次进入主动申请必要权限，但等启动动画放完再弹
         pendingPermissionRequest = !hasAllBlePermissions()
+        RunLog.i("APP", "界面就绪 · 缩放 ${(uiScale * 100).toInt()}% · 待授权=$pendingPermissionRequest")
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
