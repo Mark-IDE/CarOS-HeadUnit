@@ -512,7 +512,7 @@ Thread.setDefaultUncaughtExceptionHandler { t, e ->
 
 ## 十、测试
 
-**240 例，0 失败**（`gradle :app:testDebugUnitTest :core:test`）：app 106 例 + core 134 例。
+**241 例，0 失败**（`gradle :app:testDebugUnitTest :core:test`）：app 107 例 + core 134 例。
 
 | 测试类 | 覆盖 |
 |---|---|
@@ -531,6 +531,7 @@ Thread.setDefaultUncaughtExceptionHandler { t, e ->
 | `LogFormatTest` | 行格式往返（含五字符 tag 不吞消息）、非法行拒解析、级别/标签/关键字过滤、无崩溃时的措辞、崩溃置顶、超长报告截断、异常链 |
 | `LogRenderTest` | 真渲染日志页（848×480）；断言日志真的落盘、报告带设备信息 |
 | `LogCrashRenderTest` | 造崩溃标记 + 崩溃文件 → 冷启动还原 → 1280×480 渲染出红色崩溃卡；断言崩溃前日志被回灌 |
+| `RunLogCrashFileTest` | 崩溃同步落盘（堆栈链 + 崩溃前日志 + 机型）、标记走 `commit`、模拟重启后读回崩溃与堆栈、报告统计为 1 |
 | 其余（主题 / 布局 / 骑行 / 电量 / 渲染基准等） | UI 渲染与业务逻辑 |
 
 测试不依赖真机：渲染走 Robolectric NATIVE 图形模式，网络走本地回环 UDP。

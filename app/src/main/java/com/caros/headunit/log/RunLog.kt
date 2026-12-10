@@ -197,7 +197,11 @@ object RunLog {
             appendLine()
             appendLine("## 崩溃前日志（最近 $CRASH_TAIL 条，旧 → 新）")
             appendLine("```")
-            _entries.value.takeLast(CRASH_TAIL).forEach { appendLine(LogFormat.line(it)) }
+            // 崩溃条目本身不重复写：堆栈就在上面那一节，
+            // 否则重启回灌时会多出一条「崩溃」，统计从 1 变 2
+            _entries.value.filter { it.level != LogLevel.CRASH }
+                .takeLast(CRASH_TAIL)
+                .forEach { appendLine(LogFormat.line(it)) }
             appendLine("```")
         }
         if (dir != null) {
@@ -226,25 +230,48 @@ object RunLog {
         val msg = p.getString(KEY_MSG, "") ?: ""
         _lastCrash.value = CrashStamp(atMs = at, type = type, message = msg)
 
-        // 崩溃文件内容回灌：时间线里能看到崩溃前那几十条
-        val before = runCatching {
-            val f = crashDir(ctx)?.listFiles()
+        // 崩溃文件内容回灌：时间线里能看到崩溃前那几十条，堆栈也顺手捡回来，
+        // 这样「复制全部日志」不用再去翻文件就是完整的一份
+        val lines = runCatching {
+            crashDir(ctx)?.listFiles()
                 ?.filter { it.name.startsWith("crash-") }
                 ?.maxByOrNull { it.lastModified() }
-                ?: return@runCatching emptyList()
-            val lines = f.readLines()
+                ?.readLines() ?: emptyList()
+        }.getOrDefault(emptyList())
+
+        val before = runCatching {
             val start = lines.indexOfFirst { it.startsWith("## 崩溃前日志") }
             if (start < 0) emptyList() else lines.drop(start + 2)
                 .takeWhile { !it.startsWith("```") }
                 .mapNotNull { LogFormat.parse(it) }
         }.getOrDefault(emptyList())
 
+        val stack = runCatching {
+            val start = lines.indexOfFirst { it == "## 异常" }
+            if (start < 0) null else lines.drop(start + 1)
+                .dropWhile { !it.startsWith("```") }
+                .drop(1)
+                .takeWhile { !it.startsWith("```") }
+                .joinToString("\n")
+                .takeIf { it.isNotBlank() }
+        }.getOrNull()
+
         // 崩溃本身也补一条进时间线：否则列表里只有崩溃前的日志，看着像没崩
-        val crashEntry = LogEntry(at, LogLevel.CRASH, "CRASH", "$type${if (msg.isBlank()) "" else ": $msg"}")
+        val crashEntry = LogEntry(
+            at, LogLevel.CRASH, "CRASH",
+            "$type${if (msg.isBlank()) "" else ": $msg"}",
+            stack,
+        )
         _entries.update { (before + listOf(crashEntry) + it).takeLast(MAX_MEMORY) }
 
         p.edit().putBoolean(KEY_PENDING, false).apply()
     }
+
+    /**
+     * 仅测试用：不经过系统 handler，直接走一遍崩溃留证。
+     * 真的去改 `Thread.setDefaultUncaughtExceptionHandler` 会让测试进程被杀。
+     */
+    internal fun debugRecordCrash(thread: Thread, e: Throwable) = recordCrash(thread, e)
 
     /**
      * 仅测试用：清掉进程级状态。
