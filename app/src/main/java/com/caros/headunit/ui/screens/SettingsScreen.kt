@@ -26,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bluetooth
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CheckCircle
@@ -84,6 +85,7 @@ fun SettingsScreen(
     onScaleChange: (Float) -> Unit,
     onOpenCast: () -> Unit = {},
     onOpenLogs: () -> Unit = {},
+    onOpenVehicle: () -> Unit = {},
 ) {
     val hasPerm = vm.hasBlePermissions()
     val hasSaved by vm.hasSavedCredential.collectAsStateWithLifecycle()
@@ -181,6 +183,25 @@ fun SettingsScreen(
                             colors = ButtonDefaults.buttonColors(containerColor = CarColors.Accent, contentColor = Color(0xFF00141A)),
                         ) { Text("申请蓝牙权限", fontSize = 12.sp) }
                     }
+                }
+            }
+
+            // 外接控制器：做成一条窄条而不是标准卡。
+            // 左列在 480dp 高的屏上本来就放不下，多一张整卡会把下面的密钥卡切成两半。
+            CarCard(Modifier.fillMaxWidth().clickable { onOpenVehicle() }, padding = 8) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(Icons.Filled.Bolt, null, tint = Color(0xFFFF6A2F), modifier = Modifier.size(14.dp))
+                    Text("外接控制器", color = CarColors.TextPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                    StatusPill("只读", CarColors.Success)
+                    Text(
+                        "凌博 / 甲胄",
+                        color = CarColors.TextTertiary, fontSize = 9.sp, maxLines = 1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(Icons.Filled.ChevronRight, null, tint = CarColors.TextTertiary, modifier = Modifier.size(14.dp))
                 }
             }
 

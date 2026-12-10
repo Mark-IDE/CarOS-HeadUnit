@@ -66,14 +66,17 @@ import com.caros.headunit.ui.screens.CastScreen
 import com.caros.headunit.ui.screens.DashboardScreen
 import com.caros.headunit.ui.screens.HomeScreen
 import com.caros.headunit.ui.screens.LegacyDashboardScreen
+import com.caros.headunit.ui.screens.ControllerScreen
 import com.caros.headunit.ui.screens.LogScreen
 import com.caros.headunit.ui.screens.MusicScreen
 import com.caros.headunit.ui.screens.RidesScreen
 import com.caros.headunit.ui.screens.SettingsScreen
 import com.caros.headunit.ui.screens.VehicleScreen
 import com.caros.headunit.ui.screens.WeatherScreen
+import com.caros.headunit.data.BleDevice
 import com.caros.headunit.data.rides.Badge
 import com.caros.headunit.log.RunLog
+import com.zyfzsi.ninebotdash.core.controller.ControllerCatalog
 import com.caros.headunit.ui.theme.CarColors
 import com.zyfzsi.ninebotdash.core.ble.NinebotBLEConnectionState
 import kotlinx.coroutines.delay
@@ -137,6 +140,9 @@ fun CarOsApp(
 
     // 上次崩溃退出：进主界面先顶一条红色横幅。20 秒后自动收，
     // 不收的话它会一直压在仪表盘上——但设置页的红点会一直留着。
+    // 点开的外接控制器：非空时整块内容区换成只读读数页，返回时清空回车辆页
+    var controllerDev by remember { mutableStateOf<BleDevice?>(null) }
+
     val lastCrash by RunLog.lastCrash.collectAsStateWithLifecycle()
     var crashBanner by remember { mutableStateOf(true) }
     LaunchedEffect(lastCrash) {
@@ -162,7 +168,18 @@ fun CarOsApp(
             dashFullscreen = true
         },
     ) {
-        when (dest) {
+        val openController = controllerDev
+        if (openController != null) {
+            ControllerScreen(
+                address = openController.address,
+                deviceName = openController.name,
+                initial = ControllerCatalog.byProtocol(
+                    ControllerCatalog.match(openController.name)?.protocol
+                        ?: ControllerCatalog.LINGBO.protocol,
+                ),
+                onBack = { controllerDev = null },
+            )
+        } else when (dest) {
             CarDestination.HOME -> HomeScreen(
                 vm = vm,
                 onOpenVehicle = { dest = CarDestination.VEHICLE },
@@ -191,7 +208,10 @@ fun CarOsApp(
                     },
                 )
             }
-            CarDestination.VEHICLE -> VehicleScreen(vm)
+            CarDestination.VEHICLE -> VehicleScreen(
+                vm = vm,
+                onOpenController = { controllerDev = it },
+            )
             CarDestination.BATTERY -> BatteryScreen(vm)
             CarDestination.MUSIC -> MusicScreen()
             CarDestination.WEATHER -> WeatherScreen()
@@ -202,6 +222,7 @@ fun CarOsApp(
                 onScaleChange = onScaleChange,
                 onOpenCast = { dest = CarDestination.CAST },
                 onOpenLogs = { dest = CarDestination.LOGS },
+                onOpenVehicle = { dest = CarDestination.VEHICLE },
             )
             CarDestination.RIDES -> RidesScreen(
                 vm = vm,

@@ -59,7 +59,12 @@ import com.zyfzsi.ninebotdash.core.ble.NinebotBLEPairingState
 import com.zyfzsi.ninebotdash.core.vehicle.StandardGattSnapshot
 
 @Composable
-fun VehicleScreen(vm: VehicleViewModel, modifier: Modifier = Modifier) {
+fun VehicleScreen(
+    vm: VehicleViewModel,
+    modifier: Modifier = Modifier,
+    /** 点了控制器设备：不走配对，直接进只读读数页。 */
+    onOpenController: (BleDevice) -> Unit = {},
+) {
     val devices by vm.devices.collectAsStateWithLifecycle()
     val connection by vm.connection.collectAsStateWithLifecycle()
     val pairing by vm.pairing.collectAsStateWithLifecycle()
@@ -108,7 +113,9 @@ fun VehicleScreen(vm: VehicleViewModel, modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f),
                 devices = devices,
                 scanning = scanning,
-                onPick = { vm.openDevice(it) },
+                onPick = { dev ->
+                    if (dev.controllerId != null) onOpenController(dev) else vm.openDevice(dev)
+                },
             )
         }
 
@@ -414,8 +421,14 @@ internal fun DeviceRow(dev: BleDevice, onClick: () -> Unit) {
             }
         }
         Text("${dev.rssi}", color = CarColors.TextSecondary, fontSize = 9.sp, maxLines = 1, softWrap = false)
-        // 只有真能走配对握手的品牌才写「配对」；其余写「探测」，
-        // 因为点下去只是读标准 GATT，不会建立整车会话
+        // 三档文案：能走配对握手的写「配对」，外接控制器写「读数」，
+        // 其余写「探测」——点下去只是读标准 GATT，不会建立整车会话。
+        // 磨成同一个词会让人以为控制器也能配对，进去等半天连不上。
+        val action = when {
+            dev.controllerId != null -> "读数"
+            canPair -> "配对"
+            else -> "探测"
+        }
         Box(
             Modifier
                 .clip(CircleShape)
@@ -423,7 +436,7 @@ internal fun DeviceRow(dev: BleDevice, onClick: () -> Unit) {
                 .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
             Text(
-                if (canPair) "配对" else "探测",
+                action,
                 color = if (canPair) Color(0xFF00141A) else brandColor,
                 fontSize = 10.5.sp,
                 fontWeight = FontWeight.Bold,

@@ -35,6 +35,12 @@ enum class ProtocolFamily(val label: String) {
 
     /** 厂商私有，协议未公开。只能连接，读不到结构化数据。 */
     VENDOR_LOCKED("厂商私有"),
+
+    /**
+     * 外接电机控制器的只读通道：已内置帧格式，能读电流/电压/温度，
+     * **不能也不该**写参数（改限流、改弱磁是能让人摔车的事）。
+     */
+    CONTROLLER_READONLY("控制器只读"),
 }
 
 /**
@@ -198,6 +204,38 @@ object VehicleBrandCatalog {
         note = "应用层协议未公开，靠广播名识别；读数取决于是否暴露标准 GATT 服务",
     )
 
+    val LINGBO_CONTROLLER = VehicleBrand(
+        id = "ctrl_lingbo",
+        displayName = "凌博控制器 Lingbo",
+        shortName = "凌博",
+        colorHex = 0xFF2F6BFF,
+        namePatterns = listOf(
+            Regex("""(?i)^lbmc"""),
+            Regex("""(?i)^lb([\s\-_]|\d)"""),
+            Regex("""(?i)lingbo"""),
+        ),
+        serviceUuids = listOf("FFF0"),
+        families = listOf(ProtocolFamily.CONTROLLER_READONLY),
+        support = BrandSupport.PARTIAL,
+        note = "读母线电压/电流、相电流、转速、温度、故障位图；只读，不写任何参数",
+    )
+
+    val JIAZHOU_CONTROLLER = VehicleBrand(
+        id = "ctrl_jiazhou",
+        displayName = "甲胄控制器 JiaZhou",
+        shortName = "甲胄",
+        colorHex = 0xFFFF6A2F,
+        namePatterns = listOf(
+            Regex("""(?i)^jz([\s\-_]|\d)"""),
+            Regex("""(?i)jiazhou"""),
+            Regex("""(?i)^ds1[0-9]([\s\-_]|$)"""),
+            Regex("""(?i)^e[23]\d{2}([\s\-_]|max|promax|$)"""),
+        ),
+        families = listOf(ProtocolFamily.CONTROLLER_READONLY),
+        support = BrandSupport.PARTIAL,
+        note = "读电压/电流/相电流/转速/温度；缩放未实车标定，界面同时显示原始值",
+    )
+
     val UNKNOWN = VehicleBrand(
         id = UNKNOWN_ID,
         displayName = "未识别设备",
@@ -211,8 +249,14 @@ object VehicleBrandCatalog {
 
     /** 顺序即匹配优先级：九号在最前，避免它的 14 位 SN 被别的前缀规则吃掉。 */
     val ALL: List<VehicleBrand> = listOf(
-        NINEBOT, NIU, ZEEHO, AIMA, YADEA, LUYUAN, TAILG, SHOUQU
+        NINEBOT, NIU, ZEEHO, AIMA, YADEA, LUYUAN, TAILG, SHOUQU,
+        LINGBO_CONTROLLER, JIAZHOU_CONTROLLER,
     )
+
+    /** 控制器品牌：设备列表里点它走只读读数页，不走配对/探测。 */
+    val CONTROLLERS: List<VehicleBrand> = listOf(LINGBO_CONTROLLER, JIAZHOU_CONTROLLER)
+
+    fun isController(id: String?): Boolean = CONTROLLERS.any { it.id == id }
 
     fun byId(id: String?): VehicleBrand = ALL.firstOrNull { it.id == id } ?: UNKNOWN
 

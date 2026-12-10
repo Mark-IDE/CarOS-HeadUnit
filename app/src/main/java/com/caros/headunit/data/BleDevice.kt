@@ -21,4 +21,9 @@ data class BleDevice(
     val supportsPairing: Boolean = false,
     /** 匹配依据，展开行时给用户看「凭什么认成这个牌子」。 */
     val matchReason: String = "",
+    /**
+     * 非空表示这是一台**外接电机控制器**（凌博 / 甲胄），点它走只读读数页。
+     * 控制器不是整车，没有配对、没有投屏，只有一组实时参数。
+     */
+    val controllerId: String? = null,
 )

@@ -248,6 +248,7 @@ private fun BLEDiscoveredDevice.toUiDevice(match: BrandMatch): BleDevice {
         support = brand.support.rawValue,
         supportsPairing = brand.support == BrandSupport.FULL,
         matchReason = match.reason,
+        controllerId = if (VehicleBrandCatalog.isController(brand.id)) brand.id else null,
     )
 }
 
